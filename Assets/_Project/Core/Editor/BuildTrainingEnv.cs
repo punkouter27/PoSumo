@@ -52,19 +52,55 @@ namespace PoSumo.EditorTools
         // agents sharing the fighter's behavior name — so there is one env per
         // fighter covering both tasks, not one per task per fighter.
 
+        // Linux headless env for cloud training (cloud-train.ps1). Batch mode only:
+        //   Unity.exe -batchmode -quit -projectPath . -executeMethod
+        //     PoSumo.EditorTools.BuildTrainingEnv.BuildLinuxFromCommandLine -posumoEnv Matt
+        // builds SCN_TRAIN_<NAME> to Builds/<Name>Env-linux/<Name>Env.x86_64, then switches the
+        // active target back to Windows so the Windows env builds above keep working (they assume
+        // it). Needs the "Linux Build Support (Mono)" editor module.
+        public static void BuildLinuxFromCommandLine()
+        {
+            string[] args = System.Environment.GetCommandLineArgs();
+            int index = System.Array.IndexOf(args, "-posumoEnv");
+            if (index < 0 || index + 1 >= args.Length)
+            {
+                Debug.LogError("BUILD RESULT: Failed - pass -posumoEnv <Name> (Matt, Kim, Nick, Grandma).");
+                EditorApplication.Exit(1);
+                return;
+            }
+
+            string name = args[index + 1];
+            string scenePath = $"Assets/_Project/Scenes/Training/SCN_TRAIN_{name.ToUpperInvariant()}.unity";
+            if (!System.IO.File.Exists(scenePath))
+            {
+                Debug.LogError($"BUILD RESULT: Failed - no training scene {scenePath}.");
+                EditorApplication.Exit(1);
+                return;
+            }
+
+            BuildSummary summary = Build(scenePath, $"Builds/{name}Env-linux/{name}Env.x86_64", BuildTarget.StandaloneLinux64);
+            EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
+            EditorApplication.Exit(summary.result == BuildResult.Succeeded ? 0 : 1);
+        }
+
         public static void Build(string scenePath, string outputPath)
+        {
+            Build(scenePath, outputPath, BuildTarget.StandaloneWindows64);
+        }
+
+        private static BuildSummary Build(string scenePath, string outputPath, BuildTarget target)
         {
             if (EditorApplication.isPlaying)
             {
                 Debug.LogError("BUILD RESULT: Aborted — exit Play mode first.");
-                return;
+                return default;
             }
 
             var options = new BuildPlayerOptions
             {
                 scenes = new[] { scenePath },
                 locationPathName = outputPath,
-                target = BuildTarget.StandaloneWindows64,
+                target = target,
                 // Standard player, not the Server subtarget — the Dedicated
                 // Server module is not installed. mlagents-learn runs these
                 // with --no-graphics, which is what makes them headless.
@@ -89,6 +125,7 @@ namespace PoSumo.EditorTools
             Debug.Log($"BUILD RESULT: {summary.result} | errors={summary.totalErrors} | " +
                       $"size={summary.totalSize / (1024 * 1024)}MB | " +
                       $"time={summary.totalTime.TotalMinutes:F1}min | {outputPath}");
+            return summary;
         }
     }
 }

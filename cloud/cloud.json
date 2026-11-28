@@ -1,0 +1,11 @@
+{
+  "project": "po-rl-training-7106",
+  "bucket": "po-rl-training-7106-jobs",
+  "prefix": "posumo",
+  "zones": ["us-central1-a", "us-central1-b", "us-central1-c", "us-central1-f"],
+  "machineType": "c2d-highcpu-8",
+  "imageFamily": "ubuntu-2204-lts",
+  "imageProject": "ubuntu-os-cloud",
+  "diskGb": 30,
+  "approxUsdPerHour": 0.08
+}
