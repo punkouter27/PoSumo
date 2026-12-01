@@ -1,10 +1,18 @@
-# PoSumo - ONNX & Rig Model Inventory
+# PoSumo - Historical ONNX & Rig Model Inventory
+
+> **Historical snapshot, not the current model contract.** The tables below describe
+> the 2026-08-16 roster and models. They must not be used to configure or validate
+> today's fighters: later changes added observations, an action, and roster members.
+> `Agent_Biped.ResolvedObservationCount` and `Agent_Biped.ActionCount` define the
+> runtime interface; the assigned character's flags and model must also agree.
+> Validate current model shapes in Unity before updating this inventory.
+> The naming and documentation cleanup does not change any fighter policy.
 
 > Last revised: **2026-08-16**
 > Engine: Unity **6000.5.8f1** | ML-Agents **4.1.0** | InferenceEngine **2.6.1**
 > Backed by `Assets/_Project/RL_Models/<Name>_v01/<Name>.onnx` and the per-fighter `MANIFEST.md`.
 
-This document is the canonical inventory of every shipped brain and the ragdoll it drives. Two matrices:
+This historical inventory records the brains and ragdolls known at the time. Two matrices:
 
 * **Matrix A** - the brains themselves: file path, size, I/O tensor shapes, parameter counts, source run-id, observed reward / ELO, and promotion status.
 * **Matrix B** - the rig each brain controls: rig components (`HingeJoint2D` / compound child collider), mass / torque layout, degrees of freedom, and behavioural purpose.

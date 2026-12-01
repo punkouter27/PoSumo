@@ -20,16 +20,20 @@ Enforces the conventions docs/project-notes.md mandates across the tree:
     manifest (PoSumo > Voice > Regenerate voices.json);
   * hierarchy roots carry the standard 7 groups (checked only when a scene
     conveniently serializes them -- this tool does NOT parse .unity files).
+  * with --added-since, newly added prefabs use PascalCase, materials MAT_, and
+    VFX assets VFX_; existing names are left alone. Generic .asset files cannot
+    be classified as ScriptableObjects without Unity and are not checked here.
 
 Exit 0 when clean, 1 on any violation. Report-only: it never edits.
 
-Usage:  python scripts/naming_audit.py [--quiet]
+Usage:  python scripts/naming_audit.py [--quiet] [--added-since <git-revision>]
 """
 
 from __future__ import annotations
 
 import argparse
 import re
+import subprocess
 import sys
 from pathlib import Path
 
@@ -40,6 +44,11 @@ MOODS = "Happy|Angry|Hurt|Insult|Celebrate"
 FACE_RE = re.compile(rf"^[A-Za-z0-9]+_(Neutral|(?:{MOODS})_[1-5])\.png$")
 VOICE_RE = re.compile(rf"^[A-Za-z0-9]+_(?:{MOODS})_L[1-5]_[1-5]\.wav$")
 STANDARD_VOICE_RE = re.compile(r"^(?:angry|happy|hurt|insult|celebrate)-[1-5]\.wav$")
+NEW_ASSET_NAMES = {
+    ".prefab": re.compile(r"^[A-Z][A-Za-z0-9]*$"),
+    ".mat": re.compile(r"^MAT_[A-Z][A-Za-z0-9]*$"),
+    ".vfx": re.compile(r"^VFX_[A-Z][A-Za-z0-9]*$"),
+}
 
 violations: list[str] = []
 
@@ -136,17 +145,56 @@ def audit_voices() -> None:
                 violation(wav, "standard voice line must be <id>/<angry|happy|hurt|insult|celebrate>-<1-5>.wav")
 
 
+def audit_added_assets(base: str) -> None:
+    """Check added project assets without forcing renames of existing assets."""
+    result = subprocess.run(
+        [
+            "git",
+            "diff",
+            "--find-renames",
+            "--name-only",
+            "--diff-filter=A",
+            "-z",
+            base,
+            "HEAD",
+            "--",
+            "Assets/_Project",
+        ],
+        cwd=ROOT,
+        check=True,
+        capture_output=True,
+    )
+    for raw_path in result.stdout.split(b"\0"):
+        if not raw_path:
+            continue
+        path = ROOT / Path(raw_path.decode("utf-8"))
+        pattern = NEW_ASSET_NAMES.get(path.suffix.lower())
+        if pattern is not None and not pattern.fullmatch(path.stem):
+            violation(path, f"new {path.suffix} asset must match {pattern.pattern}")
+
+
 def main() -> int:
     parser = argparse.ArgumentParser()
     parser.add_argument("--quiet", action="store_true", help="print violations only")
+    parser.add_argument("--added-since", help="also check asset names added since this Git revision")
     args = parser.parse_args()
 
+    violations.clear()
     audit_scripts()
     audit_scenes()
     audit_configs()
     audit_agents()
     audit_faces()
     audit_voices()
+    if args.added_since:
+        try:
+            audit_added_assets(args.added_since)
+        except subprocess.CalledProcessError as error:
+            print(
+                f"NAMING AUDIT: git diff failed: {error.stderr.decode('utf-8', errors='replace').strip()}",
+                file=sys.stderr,
+            )
+            return 1
 
     if violations:
         print(f"NAMING AUDIT: {len(violations)} violation(s)")

@@ -42,6 +42,8 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
@@ -53,6 +55,17 @@ jobs:
         run: ruff check .
       - name: pytest
         run: pytest
+      - name: Naming audit
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BEFORE: ${{ github.event.before }}
+        run: |
+          if [ "$EVENT_NAME" = "push" ] && [ -n "$BEFORE" ] && [ "$BEFORE" != "0000000000000000000000000000000000000000" ]; then
+            python scripts/naming_audit.py --added-since "$BEFORE"
+          else
+            echo "No previous push revision; checking existing naming rules only."
+            python scripts/naming_audit.py
+          fi
 
   pochopaudio:
     runs-on: windows-latest
