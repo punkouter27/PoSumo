@@ -4,7 +4,7 @@ PoSumo itself is a Unity Physics2D game (AGENTS.md: "No MuJoCo anywhere"), so it
 This module builds a minimal MuJoCo host whose ring matches the game's dohyo, read from this repo's
 tuning (``Assets/_Project/Data/Settings/GameTuning.asset``), and mounts the UNITE R1 on it.
 
-    uv run --no-project --python 3.12 --with mujoco==4.0.0 --with onnxruntime --with onnx --with numpy ^
+    uv run --no-project --python 3.12 --with mujoco==4.1.0 --with onnxruntime --with onnx --with numpy ^
         python scripts/r1_guest.py --policy <policy.onnx> [--seconds 30] [--replay trace.npz] [--json out.json]
 
 The contract pins MuJoCo 4.0.0 (R17), which needs Python >= 3.11, so the run uses an ephemeral uv
