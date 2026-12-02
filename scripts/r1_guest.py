@@ -4,10 +4,10 @@ PoSumo itself is a Unity Physics2D game (AGENTS.md: "No MuJoCo anywhere"), so it
 This module builds a minimal MuJoCo host whose ring matches the game's dohyo, read from this repo's
 tuning (``Assets/_Project/Data/Settings/GameTuning.asset``), and mounts the UNITE R1 on it.
 
-    uv run --no-project --python 3.12 --with mujoco==4.0.0 --with onnxruntime --with onnx --with numpy ^
-        python scripts/r1_guest.py --policy <policy.onnx> [--seconds 30] [--replay trace.npz] [--json out.json]
+    uv run --no-project --python 3.12 --with mujoco==4.1.0 --with numpy==2.5.5 --with onnxruntime==1.32.0 ^
+        --with onnx==1.23.2 python scripts/r1_guest.py --policy <policy.onnx> [--seconds 30] [--replay trace.npz] [--json out.json]
 
-The contract pins MuJoCo 4.0.0 (R17), which needs Python >= 3.11, so the run uses an ephemeral uv
+The UNITE v3 contract pins MuJoCo 4.1.0 (R17/R46), which needs Python >= 3.11, so the run uses an ephemeral uv
 environment; ``Training/venv`` (Python 3.10, the pinned ML-Agents venv) cannot take that pin and is left alone.
 
 What is this app's, and what is the brain's:
@@ -19,8 +19,8 @@ What is this app's, and what is the brain's:
 * **The brain's:** the ``.onnx`` + sidecar, read in place (never copied, never re-exported), and the R1
   creature + contract read from ``PoPunkouterSoftware/docs/unite`` (R26/R27: read, never vendored).
 
-R14: the sidecar's interface, morphology and physics hashes must equal the contract's or the brain is
-refused and never run; the refusal is recorded in the ``--json`` output. The host scene, the golden
+R14: the sidecar's contract major (R46), MuJoCo (R17) and interface, morphology and physics hashes must equal
+the contract's or the brain is refused and never run; the refusal is recorded in the ``--json`` output. The host scene, the golden
 reproduction and the observation half of ``--replay`` (which need no brain) are still checked and recorded.
 
 Scenario: stand ``--seconds`` at command 0 with a base push every 5 s. Fall = pelvis below 0.55 x home
@@ -66,6 +66,8 @@ ROLE_SLOTS = (
     "role_mask",
     "morphology_onehot",
 )
+CONTRACT_MAJOR = 3  # UNITE contract major this runtime implements (R46)
+MUJOCO_PIN = "4.1.0"  # the MuJoCo the v3 contract pins (R17)
 INTEGRATORS = {0: "Euler", 1: "RK4", 2: "implicit", 3: "implicitfast"}
 CONES = {0: "pyramidal", 1: "elliptic"}
 SOLVERS = {0: "PGS", 1: "CG", 2: "Newton"}
@@ -83,7 +85,21 @@ def load_r1_contract() -> dict:
     p = CREATURE_DIR / "contract.json"
     if not p.is_file():
         raise SystemExit(f"no UNITE contract for {CREATURE} at {p}; stop and report (R28)")
-    return json.loads(p.read_text(encoding="utf-8"))
+    c = json.loads(p.read_text(encoding="utf-8"))
+    major = int(c.get("contract_version", 1))
+    if major != CONTRACT_MAJOR:
+        raise SystemExit(
+            f"contract is UNITE v{major}, this runtime implements v{CONTRACT_MAJOR}; stop and report (R46)"
+        )
+    if c["physics"]["mujoco"] != MUJOCO_PIN:
+        raise SystemExit(f"contract pins mujoco {c['physics']['mujoco']}, this runtime {MUJOCO_PIN} (R17)")
+    return c
+
+
+def check_mujoco(version: str, contract: dict) -> None:
+    """R17: one MuJoCo per contract; a different one is a different contract."""
+    if version != contract["physics"]["mujoco"]:
+        raise SystemExit(f"mujoco {version} is installed but the contract pins {contract['physics']['mujoco']} (R17)")
 
 
 # ---------------------------------------------------------------- the role interface (131 in, 28 out)
@@ -272,6 +288,12 @@ def sidecar_problems(policy: pathlib.Path, contract: dict, *, foreign: bool = Fa
         for k in ("interface_sha256", "morphology_sha256", "physics_sha256", "policy_sha256")
         if not sc.get(k)
     ]
+    # R46: compatible only within one major; a sidecar without contract_version predates R46 and is v1.
+    major, want_major = int(sc.get("contract_version", 1)), int(contract["contract_version"])
+    if major != want_major:
+        problems.append(f"brain is UNITE v{major} but the contract is v{want_major} (R46)")
+    if sc.get("mujoco") != contract["physics"]["mujoco"]:
+        problems.append(f"brain mujoco {sc.get('mujoco')} != contract {contract['physics']['mujoco']} (R17)")
     keys = ("interface_sha256",) if foreign else ("interface_sha256", "morphology_sha256", "physics_sha256")
     for k in keys:
         want, got = contract["hashes"][k], sc.get(k)
@@ -436,6 +458,7 @@ def build_scene(c: dict):
         xml = pathlib.Path(td) / "host.xml"
         xml.write_text(host_xml(c, CREATURE_DIR / "creature.xml", dohyo()), encoding="utf-8")
         m = mujoco.MjModel.from_xml_path(str(xml))
+    check_mujoco(mujoco.__version__, c)
     opt = assert_physics(m, c)
     act_ids = np.array(
         [mujoco.mj_name2id(m, mujoco.mjtObj.mjOBJ_ACTUATOR, j["actuator"]) for j in c["morphology"]["joints"]]
@@ -598,14 +621,26 @@ def main() -> int:
         **scene,
         "policy": str(policy),
         "policy_sha256": sha256_file(policy),
-        "sidecar": {k: sc.get(k) for k in ("creature", "interface_sha256", "morphology_sha256", "physics_sha256")},
+        "contract_version": int(c["contract_version"]),
+        "contract_mujoco": c["physics"]["mujoco"],
+        "sidecar": {
+            k: sc.get(k)
+            for k in (
+                "creature",
+                "contract_version",
+                "mujoco",
+                "interface_sha256",
+                "morphology_sha256",
+                "physics_sha256",
+            )
+        },
         "contract": {k: c["hashes"][k] for k in ("interface_sha256", "morphology_sha256", "physics_sha256")},
         "golden_role_obs": golden_check(c),
     }
     ok = False
     try:
         res.update(run(policy, a.seconds, c, m, act_ids))
-        ok = res["falls"] == 0
+        ok = res["golden_role_obs"]["within_1e-5"] and res["falls"] == 0
     except ContractMismatch as exc:
         res["refused"] = f"R14 policy incompatible, not run: {exc}"
         print(f"REFUSED (R14): {exc}")

@@ -35,6 +35,8 @@ def _policy_with_sidecar(tmp_path, contract, **overrides):
         "n_obs": contract["observation"]["n_obs"],
         "n_action": contract["action"]["n_action"],
         "policy_sha256": hashlib.sha256(onnx.read_bytes()).hexdigest(),
+        "contract_version": contract["contract_version"],
+        "mujoco": contract["physics"]["mujoco"],
         **{k: contract["hashes"][k] for k in ("interface_sha256", "morphology_sha256", "physics_sha256")},
     }
     sc.update(overrides)
@@ -66,3 +68,16 @@ def test_action_map_holds_masked_roles_and_clips_to_soft_limits():
     assert np.allclose(amap.targets(np.zeros(28)), amap.q_default)
     q = amap.targets(np.full(28, 1e3))
     assert np.all(q <= amap.hi + 1e-12)
+
+
+def test_contract_is_the_v3_mujoco_4_1_pin():
+    c = r1_guest.load_r1_contract()
+    assert (c["contract_version"], c["physics"]["mujoco"]) == (r1_guest.CONTRACT_MAJOR, r1_guest.MUJOCO_PIN)
+
+
+def test_brain_from_an_older_contract_or_mujoco_is_refused(tmp_path):
+    c = r1_guest.load_r1_contract()
+    names = [j["name"] for j in c["morphology"]["joints"]]
+    onnx = _policy_with_sidecar(tmp_path, c, contract_version=2, mujoco="4.0.0")
+    with pytest.raises(r1_guest.ContractMismatch, match=r"UNITE v2 .*R46.*mujoco 4\.0\.0"):
+        r1_guest.for_policy(_FakeNet(onnx), names, c)
