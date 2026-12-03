@@ -4,8 +4,8 @@ PoSumo itself is a Unity Physics2D game (AGENTS.md: "No MuJoCo anywhere"), so it
 This module builds a minimal MuJoCo host whose ring matches the game's dohyo, read from this repo's
 tuning (``Assets/_Project/Data/Settings/GameTuning.asset``), and mounts the UNITE R1 on it.
 
-    uv run --no-project --python 3.12 --with mujoco==4.1.0 --with numpy==2.5.5 --with onnxruntime==1.32.0 ^
-        --with onnx==1.23.2 python scripts/r1_guest.py --policy <policy.onnx> [--seconds 30] [--replay trace.npz] [--json out.json]
+    uv run --no-project --python 3.12 --with mujoco==4.1.0 --with onnxruntime --with onnx --with numpy ^
+        python scripts/r1_guest.py --policy <policy.onnx> [--seconds 30] [--replay trace.npz] [--json out.json]
 
 The UNITE v3 contract pins MuJoCo 4.1.0 (R17/R46), which needs Python >= 3.11, so the run uses an ephemeral uv
 environment; ``Training/venv`` (Python 3.10, the pinned ML-Agents venv) cannot take that pin and is left alone.
@@ -64,7 +64,7 @@ ROLE_SLOTS = (
     "velocity_commands",
     "gait_phase",
     "role_mask",
-    "morphology_onehot",
+    "morphology_desc",
 )
 CONTRACT_MAJOR = 3  # UNITE contract major this runtime implements (R46)
 MUJOCO_PIN = "4.1.0"  # the MuJoCo the v3 contract pins (R17)
@@ -156,11 +156,22 @@ class RoleObs:
             s["name"]: (int(s["start"]), int(s["size"]), float(s["scale"])) for s in contract["observation"]["slots"]
         }
         missing = [n for n in ROLE_SLOTS if n not in self.slots]
+        # UNITE v3 before the morphology_desc change named the last slot morphology_onehot (same 8 floats)
+        if missing == ["morphology_desc"] and "morphology_onehot" in self.slots:
+            missing = []
+        self.morph_slot = "morphology_desc" if "morphology_desc" in self.slots else "morphology_onehot"
         if missing:
             raise ContractMismatch(f"contract is missing observation slots {missing}")
         self.n_obs = int(contract["observation"]["n_obs"])
         self.onehot_size = int(contract["roles"]["morphology_onehot_size"])
         self.morphology_id = int(contract["roles"]["morphology_id"])
+        # UNITE role_obs.py: the 8 continuous physical descriptors from the contract, else the legacy one-hot
+        if "morphology_desc" in contract["roles"]:
+            self.morphology_desc = np.asarray(contract["roles"]["morphology_desc"], dtype=np.float64)
+        else:
+            self.morphology_desc = np.zeros(self.onehot_size)
+            if 0 <= self.morphology_id < self.onehot_size:
+                self.morphology_desc[self.morphology_id] = 1.0
         index = {n: i for i, n in enumerate(joint_names)}
         self.joint_of_role: dict[int, int] = {}
         self.default_of_role = np.zeros(self.n_roles, dtype=np.float64)
@@ -190,9 +201,6 @@ class RoleObs:
             gait = np.array([math.sin(2.0 * math.pi * phase), math.cos(2.0 * math.pi * phase)])
         else:
             gait = np.zeros(2)
-        onehot = np.zeros(self.onehot_size)
-        if 0 <= self.morphology_id < self.onehot_size:
-            onehot[self.morphology_id] = 1.0
         blocks = {
             "joint_pos_rel": pos,
             "joint_vel": vel,
@@ -202,7 +210,7 @@ class RoleObs:
             "velocity_commands": cmd,
             "gait_phase": gait,
             "role_mask": self.mask.astype(np.float64),
-            "morphology_onehot": onehot,
+            self.morph_slot: self.morphology_desc,
         }
         obs = np.zeros(self.n_obs, dtype=np.float32)
         for name, values in blocks.items():
