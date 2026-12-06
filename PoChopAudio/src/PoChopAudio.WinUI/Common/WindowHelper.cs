@@ -75,7 +75,7 @@ public static class WindowHelper
     /// Enforced by pushing the size back rather than by declaring it.
     /// <c>OverlappedPresenter.PreferredMinimumWidth</c> would be the direct way to say this, but it
     /// only exists from Windows App SDK 1.7 and this app is pinned to 1.6 (moving that pin drags
-    /// WinUI and Win2D with it — see the Win2D note in CLAUDE.md). The alternative, subclassing the
+    /// WinUI and Win2D with it — see the Win2D note in docs/DEV_NOTES.md). The alternative, subclassing the
     /// window procedure to answer <c>WM_GETMINMAXINFO</c>, is a lot of interop for a floor. Watching
     /// <c>Changed</c> and resizing back costs one frame of overshoot while dragging and nothing at
     /// all otherwise.

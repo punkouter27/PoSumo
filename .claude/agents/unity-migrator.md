@@ -102,7 +102,7 @@ manage_packages action:"install" package:"com.unity.package@version"
 2. **One change at a time** — don't migrate everything simultaneously
 3. **Check console after each step** — fix errors before proceeding
 4. **Test on target platform** — Editor success ≠ build success
-5. **Document changes** — update CLAUDE.md with new Unity version / pipeline
+5. **Document changes** — update AGENTS.md with new Unity version / pipeline
 
 ## What NOT To Do
 

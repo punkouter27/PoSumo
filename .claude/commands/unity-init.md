@@ -1,12 +1,12 @@
 ---
 name: unity-init
-description: "Scans a Unity project and generates a tailored CLAUDE.md with detected configuration, packages, render pipeline, and recommended skills."
+description: "Scans a Unity project and generates a tailored AGENTS.md with detected configuration, packages, render pipeline, and recommended skills."
 user-invocable: true
 ---
 
 # /unity-init — Project Setup
 
-Scan this Unity project and generate a tailored CLAUDE.md configuration.
+Scan this Unity project and generate a tailored AGENTS.md configuration.
 
 ## Steps
 
@@ -22,9 +22,9 @@ Scan this Unity project and generate a tailored CLAUDE.md configuration.
 
 4. **Scan for scenes** — list all `.unity` files in `Assets/`.
 
-5. **Check existing CLAUDE.md** — if one exists, preserve user customizations.
+5. **Check existing AGENTS.md** — if one exists, preserve user customizations.
 
-6. **Generate CLAUDE.md** with:
+6. **Generate AGENTS.md** with:
    - Project overview (Unity version, render pipeline, detected packages)
    - Assembly structure
    - Scene list
@@ -34,7 +34,7 @@ Scan this Unity project and generate a tailored CLAUDE.md configuration.
    - Key conventions summary
 
 7. **Report** what was detected and configured. Suggest next steps:
-   - Review and customize the generated CLAUDE.md
+   - Review and customize the generated AGENTS.md
    - Install unity-mcp if not already present
    - Try `/unity-audit` for a full project health check
 

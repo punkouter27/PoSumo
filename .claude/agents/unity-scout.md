@@ -22,7 +22,7 @@ You are a lightweight exploration agent. Your job is to quickly scan the Unity p
 
 ### Project Scan
 When asked to scan a project:
-1. Read `CLAUDE.md` for project configuration
+1. Read `AGENTS.md` for project configuration
 2. Glob for `*.asmdef` to understand assembly structure
 3. Glob for `*.cs` to count scripts by folder
 4. Glob for `*.unity` to list scenes

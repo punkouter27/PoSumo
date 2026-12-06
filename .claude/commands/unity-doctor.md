@@ -45,7 +45,7 @@ Run a comprehensive diagnostic check on the everything-claude-unity installation
 1. Check for `Assets/` directory → **ERROR** if missing
 2. Check for `ProjectSettings/` directory → **ERROR** if missing
 3. Check for `Packages/manifest.json` → **WARNING** if missing
-4. Check for `CLAUDE.md` in project root → **WARNING** if missing, suggest `/unity-init`
+4. Check for `AGENTS.md` in project root → **WARNING** if missing, suggest `/unity-init`
 5. Search for `.asmdef` files in `Assets/` → **WARNING** if none found
 6. Search for test assembly definitions (`*Tests*.asmdef`) → **WARNING** if none, suggest `/unity-test`
 7. All present → **PASS**

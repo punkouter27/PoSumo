@@ -50,7 +50,7 @@ Agent names can be specified with or without the `unity-` prefix. Valid: `coder`
 ### Step 1: Pre-Flight
 
 1. **Validate agents** — verify each requested agent exists in `.claude/agents/`
-2. **Read project context** — scan CLAUDE.md, recent git state, assembly structure
+2. **Read project context** — scan AGENTS.md, recent git state, assembly structure
 3. **Detect write conflicts** — if two agents might write to the same files, warn the user:
    ```
    WARNING: unity-coder and unity-scene-builder may both modify scene files.

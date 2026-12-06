@@ -1,7 +1,7 @@
 # Architecture Rules
 
 This file describes the architecture PoSumo **actually has**. It is not a generic Unity
-template. Where it disagrees with `CLAUDE.md`, `CLAUDE.md` wins — and where either
+template. Where it disagrees with `AGENTS.md`, `AGENTS.md` wins — and where either
 disagrees with the code, the code wins.
 
 **There is no VContainer, no MessagePipe, no UniTask, and no R3/UniRx in this project.**
@@ -23,7 +23,7 @@ Assets/_Project/                 PoSumo.Runtime.asmdef covers every script below
 ```
 
 Exactly four folders, four prefixes. The prefix and the folder must agree. Adding a fifth
-family means adding a folder and updating `CLAUDE.md`'s Conventions section.
+family means adding a folder and updating `AGENTS.md`'s Conventions section.
 
 Three assembly definitions, and that is the whole graph:
 

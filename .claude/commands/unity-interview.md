@@ -27,7 +27,7 @@ Summarize scope before proceeding. Ask user to confirm or adjust.
 
 Gather project context automatically and ask targeted questions:
 
-1. **Read** `CLAUDE.md` for project config (Unity version, render pipeline, target platform, packages)
+1. **Read** `AGENTS.md` for project config (Unity version, render pipeline, target platform, packages)
 2. **Read** `Packages/manifest.json` to identify available packages
 3. **Scan** existing assembly definitions to understand project structure
 4. Ask about:

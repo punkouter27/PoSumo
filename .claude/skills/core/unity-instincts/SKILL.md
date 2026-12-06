@@ -99,7 +99,7 @@ Rules win on conflict. If a rule exists covering the same pattern, the instinct 
 
 - For enforcing known Unity correctness (e.g., FormerlySerializedAs on rename) — that's a **rule**, not an instinct.
 - For one-shot migration learnings — those belong in the migration PR description.
-- For cross-cutting project decisions (architecture, pipeline choice) — those belong in CLAUDE.md.
+- For cross-cutting project decisions (architecture, pipeline choice) — those belong in AGENTS.md.
 
 Instincts fill the gap between "obvious universal" and "deliberate project policy".
 

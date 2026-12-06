@@ -66,7 +66,7 @@ Categorize each learning as one of:
 
 ## Storage
 
-Append the learning to the project's `CLAUDE.md` file under a `## Project Learnings` section. If that section does not exist, create it at the end of the file.
+Append the learning to the project's `AGENTS.md` file under a `## Project Learnings` section. If that section does not exist, create it at the end of the file.
 
 Each entry is appended chronologically. Never overwrite or edit previous entries — they form a timeline of discoveries.
 

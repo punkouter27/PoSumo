@@ -220,7 +220,7 @@ This applies to ALL optimization assets the agent can't create: sprite atlases, 
 - `Debug.LogWarning` and `Debug.LogError` are called **directly and are never stripped** —
   a fault still has to be visible in a shipped build.
 - These lines are load-bearing, not leftovers: `MatchTestHarness` and the verification
-  flow in `CLAUDE.md` read `[MATCH]` / `[ROUND]` / `HARNESS RESULT:` back out of the
+  flow in `AGENTS.md` read `[MATCH]` / `[ROUND]` / `HARNESS RESULT:` back out of the
   console. Delete one and you break a test tool.
 - `Assets/_Project/Core/Editor/` is exempt — it never ships, so `Debug.Log` there is fine.
 - Strip debug code with scripting defines, not runtime checks.

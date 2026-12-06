@@ -30,7 +30,7 @@ If the user provided a detailed description in `$ARGUMENTS` and the requirements
 
 Based on confirmed requirements:
 
-1. **Scan the project** — use `unity-scout` (haiku) for fast codebase exploration: read CLAUDE.md, find relevant existing scripts, map assembly structure
+1. **Scan the project** — use `unity-scout` (haiku) for fast codebase exploration: read AGENTS.md, find relevant existing scripts, map assembly structure
 2. **Identify subsystems** — which Unity packages and skills are involved?
 3. **Assess complexity** using the model-routing skill heuristics:
    - Count estimated files to create/modify
