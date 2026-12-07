@@ -111,6 +111,29 @@ namespace PoSumo
         [Tooltip("Speed multiplier for the neck geyser. Higher than severJetSpeed: this is the carotid, and it should throw an arc clear of the body rather than run down the chest.")]
         public float decapJetSpeed = 3.2f;
 
+        [Header("Blood from hits (no knockout needed)")]
+        [Tooltip("Hard blows draw blood on their own: a face cut whose blood RUNS down the face (PoSumo/BloodWound), a nosebleed on the first one, the odd body cut. PRESENTATION ONLY — damage, the detach gates and every rule are exactly what the same blow did as a bruise. Added 2026-12-07 when blood came back without the head KO, which real sumo rules switched off (and with it, as a side effect, every drop of blood in a normal bout).")]
+        public bool bloodOnHits = true;
+        [Tooltip("Head impact speed (m/s) at or above which a blow splits the face. Just under the old koSpeed (7.5): the class of blow that used to knock a head out and bloody it.")]
+        public float faceCutSpeed = 7f;
+        [Tooltip("Once the head has taken this fraction of regionRedAt, ANY marking head blow opens a cut — a battered face bleeds from blows that would not split a fresh one.")]
+        [Range(0f, 2f)] public float headCutAtRedFraction = 0.6f;
+        [Tooltip("Body impact speed (m/s) at or above which a blow MAY cut (see bodyCutChance). High: a sumo body takes slaps and shoves all bout and almost none of it breaks skin.")]
+        public float bodyCutSpeed = 8.5f;
+        [Range(0f, 1f)] public float bodyCutChance = 0.3f;
+        [Tooltip("Droplets thrown off a face cut. A body cut throws half.")]
+        public int faceCutSpray = 8;
+        [Tooltip("Chance that a spot of someone else's blood landing on a fighter is big enough to run.")]
+        [Range(0f, 1f)] public float splashRunChance = 0.15f;
+
+        [Header("Arterial jets (dismemberment)")]
+        [Tooltip("Launch speed of the jet column at the TROUGH and the PEAK of each heartbeat, before the wound's own jet multiplier (severJetSpeed / decapJetSpeed). The pulse between the two is what makes a stump squirt rather than pour.")]
+        public float jetSpeedTrough = 0.5f;
+        public float jetSpeedPeak = 2.0f;
+        [Tooltip("Width of a limb stump's jet column, metres. The neck is wider.")]
+        public float limbJetWidth = 0.07f;
+        public float neckJetWidth = 0.1f;
+
         /// Coarse body regions for the HUD mannequin. Six is the useful number on a
         /// portrait phone — the body has 14 parts, but nobody can read 14 swatches.
         public enum Region { Head, Torso, ArmNear, ArmFar, LegNear, LegFar }
@@ -230,7 +253,37 @@ namespace PoSumo
             public Vector2 localPoint; // in that renderer's local space
             public float strength;     // 0..1
             public bool blood;
+            // Wound state, so a mark replayed in a later bout is drawn as the SAME
+            // wound, already run and dried, rather than bleeding afresh.
+            public float bornAt;       // Time.time — continuous across scene loads
+            public byte seed;          // stream shapes (Systems_BloodDrips.StreamAt)
+            public byte streams;       // 0 = a spot, 1..3 = runs
         }
+
+        /// A wound decal whose blood is still running or drying. Updated every
+        /// frame until Systems_BloodDrips.DRY_SECONDS, then left alone for good.
+        private struct WetDecal
+        {
+            public SpriteRenderer renderer;
+            public Rigidbody2D part;   // what it rides: drops inherit its velocity
+            public float bornAt;
+            public float angle;        // run direction, degrees, in decal space
+            public float quadSize;     // world metres across the quad
+            public float strength;
+            public int seed;
+            public int streams;
+            public bool head;
+            public int drops0, drops1, drops2;
+        }
+
+        private readonly List<WetDecal> _wet = new List<WetDecal>();
+        private bool _nosebleed;
+        private Transform _arena;
+
+        /// Arena-local height below which a wound has left the dohyo — the same
+        /// line Systems_RingBlood uses to throw away droplets that land in the
+        /// crowd pit.
+        private const float BELOW_ARENA_LOCAL_Y = -1.2f;
 
         // Tournament-persistent damage, keyed by behaviour name. Enter Play Mode
         // domain reload is disabled in this project, so this needs the same
@@ -288,9 +341,11 @@ namespace PoSumo
             }
             _nextSplashTime = Time.time + splashCooldown;
             // Droplet spots are small: a full-strength mark is the KO wound
-            // itself, not the spatter thrown off it.
+            // itself, not the spatter thrown off it. The odd one is big enough
+            // to run.
             AddMark(worldPoint, SplashPartIndex(worldPoint, hitPart),
-                    Random.Range(0.1f, 0.35f), blood: true, countsAsDamage: false);
+                    Random.Range(0.1f, 0.35f), blood: true, countsAsDamage: false,
+                    streams: Random.value < splashRunChance ? 1 : 0);
         }
 
         /// Which part a droplet landed on. The head is a compound collider on the
@@ -353,6 +408,7 @@ namespace PoSumo
                 allowGib = tuning.allowGib;
                 gibSpeed = tuning.gibSpeed;
                 gibChance = tuning.gibChance;
+                bloodOnHits = tuning.bloodOnHits;
                 if (!tuning.allowKnockout) koSpeed = float.PositiveInfinity;
             }
 
@@ -371,6 +427,8 @@ namespace PoSumo
         private void Start()
         {
             _manager = FindAnyObjectByType<Systems_GameMatchManager>();
+            Systems_SumoArena arena = FindAnyObjectByType<Systems_SumoArena>();
+            _arena = arena != null ? arena.transform : null;
             ApplyTuning();
             if (body == null)
             {
@@ -487,6 +545,14 @@ namespace PoSumo
         {
             // Static event: a missed unsubscribe keeps a dead scene's fighter alive.
             Sensor_Impact.AnyImpact -= OnImpact;
+            // Hand the pooled jets back; a disabled component cannot drive them.
+            for (int bleederIndex = 0; bleederIndex < _bleeders.Count; bleederIndex++)
+            {
+                Bleeder bleeder = _bleeders[bleederIndex];
+                Systems_BloodJets.Close(bleeder.jet);
+                bleeder.jet = -1;
+                _bleeders[bleederIndex] = bleeder;
+            }
             if (body != null && Active.TryGetValue(body, out Systems_BodyDamage registered)
                 && registered == this)
             {
@@ -497,6 +563,7 @@ namespace PoSumo
         private void Update()
         {
             TickBleeders();
+            TickWetDecals();
 
             if (_knockedOut && Time.time >= _koUntil)
             {
@@ -596,7 +663,56 @@ namespace PoSumo
             _nextMarkTime = Time.time + (headHit ? headCooldown : cooldown);
 
             float strength = Mathf.Clamp01((speed - markMinSpeed) / Mathf.Max(0.01f, maxSpeed - markMinSpeed));
-            AddMark(contact.point, headHit ? -1 : PartIndexOf(sensor.transform), strength, blood: false);
+            int partIndex = headHit ? -1 : PartIndexOf(sensor.transform);
+
+            // Does this blow break the skin? Decided AFTER every gate above, so a
+            // cut is a bruise that bleeds: same strength, same region damage, same
+            // detach gates — blood here can never move a rule.
+            bool cut = false;
+            if (bloodOnHits)
+            {
+                cut = headHit
+                    ? speed >= faceCutSpeed
+                      || _regionDamage[(int)Region.Head] >= regionRedAt * headCutAtRedFraction
+                    : speed >= bodyCutSpeed && Random.value < bodyCutChance;
+            }
+            if (!cut)
+            {
+                AddMark(contact.point, partIndex, strength, blood: false);
+                return;
+            }
+            OpenCut(contact.point, partIndex, strength, collision.relativeVelocity, headHit);
+        }
+
+        /// A blow that split the skin: the wound (which runs), a spray thrown off
+        /// along the blow, a little spatter around it, and — on the first face cut
+        /// of a bout — a nosebleed.
+        private void OpenCut(Vector3 point, int partIndex, float strength, Vector2 relativeVelocity,
+                             bool headHit)
+        {
+            AddMark(point, partIndex, strength, blood: true,
+                    streams: headHit ? Random.Range(2, 4) : Random.Range(1, 3));
+            Systems_DustPuff.BloodSpray(point, -relativeVelocity, headHit ? faceCutSpray : faceCutSpray / 2);
+            if (!headHit)
+            {
+                return;
+            }
+
+            for (int spatterIndex = 0; spatterIndex < 1; spatterIndex++)
+            {
+                Vector3 offset = point + (Vector3)(Random.insideUnitCircle * 0.1f);
+                AddMark(offset, -1, Random.Range(0.3f, 0.6f), blood: true, countsAsDamage: false);
+            }
+
+            // The nose is the first thing to go in a head clash. Centre-low on the
+            // face; the runs pass over the mouth and drip off the chin.
+            if (!_nosebleed && body.HeadDecalAnchor != null)
+            {
+                _nosebleed = true;
+                Vector3 nose = body.HeadDecalAnchor.TransformPoint(
+                    new Vector3(Random.Range(-0.02f, 0.02f), -0.04f, 0f));
+                AddMark(nose, -1, 0.7f, blood: true, countsAsDamage: false, streams: 2);
+            }
         }
 
         private void DoKnockout(Vector3 point, Vector2 impactVelocity)
@@ -622,7 +738,7 @@ namespace PoSumo
             // The wound itself is the damage; the spatter around it is the same
             // blow drawn wider, so only the first mark scores. Otherwise one KO
             // would add ~3.4 to the head and redline it in a single hit.
-            AddMark(point, -1, 1f, blood: true);
+            AddMark(point, -1, 1f, blood: true, streams: 3);
             for (int index = 0; index < 4; index++)
             {
                 Vector3 offset = point + (Vector3)(Random.insideUnitCircle * 0.12f);
@@ -691,7 +807,7 @@ namespace PoSumo
         /// painted on it. Blood thrown off the other fighter's knockout lands here
         /// too, and being spattered by someone else's wound must not cost you a limb.
         private void AddMark(Vector3 worldPoint, int partIndex, float strength, bool blood,
-                             bool countsAsDamage = true)
+                             bool countsAsDamage = true, int streams = 0)
         {
             SpriteRenderer host = RendererFor(partIndex);
             if (host == null)
@@ -713,6 +829,9 @@ namespace PoSumo
                 localPoint = LocalPointFor(partIndex, host, worldPoint),
                 strength = Mathf.Clamp01(strength),
                 blood = blood,
+                bornAt = Time.time,
+                seed = (byte)Random.Range(0, Systems_BloodDrips.SEED_COUNT),
+                streams = (byte)(blood ? Mathf.Clamp(streams, 0, Systems_BloodDrips.MAX_STREAMS) : 0),
             };
             _marks.Add(mark);
             if (_marks.Count > maxDecals)
@@ -816,6 +935,13 @@ namespace PoSumo
             // region to a stump on its next repaint.
             OpenBleed(parentPart, breakPoint);
             OpenBleed(limbPart, breakPoint);
+            // The socket itself is a wound: blood wells around it and runs down
+            // whatever the stump is attached to.
+            int stumpIndex = parentPart != null ? PartIndexOf(parentPart.transform) : -1;
+            if (stumpIndex >= 0)
+            {
+                AddMark(breakPoint, stumpIndex, 0.9f, blood: true, countsAsDamage: false, streams: 2);
+            }
             Dismembered?.Invoke(body, region, breakPoint);
             LimbLossCount++;
             return true;
@@ -923,10 +1049,10 @@ namespace PoSumo
 
             OpenBleed(body.Chest, neck, neckDir,
                       decapBurstDroplets, decapBleedSeconds, decapPeakDroplets, decapPeakInterval,
-                      decapJetSpeed);
+                      decapJetSpeed, neckJetWidth);
             OpenBleed(head, headCut, headCutDir,
                       decapBurstDroplets, decapBleedSeconds, decapPeakDroplets, decapPeakInterval,
-                      decapJetSpeed);
+                      decapJetSpeed, neckJetWidth);
 
             Dismembered?.Invoke(body, Region.Head, neck);
             DecapitationCount++;
@@ -969,6 +1095,8 @@ namespace PoSumo
             public int peakDroplets;    // per puff at t=0
             public float peakInterval;  // seconds between puffs at t=0
             public float jetSpeed;      // droplet speed multiplier at full flow
+            public float jetWidth;      // metres, the arterial column at full pressure
+            public int jet;             // Systems_BloodJets handle, -1 = droplets only
         }
 
         private readonly List<Bleeder> _bleeders = new List<Bleeder>();
@@ -982,7 +1110,7 @@ namespace PoSumo
         private void OpenBleed(Rigidbody2D part, Vector3 breakPoint)
         {
             OpenBleed(part, breakPoint, Vector2.zero, severBurstDroplets, bleedSeconds,
-                      bleedDroplets, bleedInterval, severJetSpeed);
+                      bleedDroplets, bleedInterval, severJetSpeed, limbJetWidth);
         }
 
         /// Opens one cut end: an immediate burst, then a bleed that DECAYS from a
@@ -993,7 +1121,7 @@ namespace PoSumo
         /// local down, wherever the head has tumbled to.
         private void OpenBleed(Rigidbody2D part, Vector3 breakPoint, Vector2 dirOverride,
                                int burst, float duration, int peakDroplets, float peakInterval,
-                               float jetSpeed)
+                               float jetSpeed, float jetWidth)
         {
             if (part == null) return;
 
@@ -1005,13 +1133,27 @@ namespace PoSumo
             }
             outward.Normalize();
 
-            Systems_DustPuff.BloodSpray(breakPoint, outward, burst, jetSpeed);
+            // Step the mouth of the wound OUT of the part's own colliders. A joint
+            // anchor sits inside the parent's collider (the shoulder is inside the
+            // chest box), and a particle born inside a collider hits it on its first
+            // step: the jet would die at birth and every droplet would splash back
+            // onto the stump. The part is rigid, so the offset is computed once and
+            // stored in its local space.
+            Vector3 mouth = breakPoint;
+            for (int step = 0; step < 16 && part.OverlapPoint(mouth); step++)
+            {
+                mouth += (Vector3)(outward * 0.01f);
+            }
+
+            Systems_DustPuff.BloodSpray(mouth, outward, burst, jetSpeed);
 
             _bleeders.Add(new Bleeder
             {
                 jetSpeed = jetSpeed,
+                jetWidth = jetWidth,
+                jet = Systems_BloodJets.Open(),
                 part = part,
-                localPoint = part.transform.InverseTransformPoint(breakPoint),
+                localPoint = part.transform.InverseTransformPoint(mouth),
                 localDir = part.transform.InverseTransformDirection(outward),
                 startTime = Time.time,
                 duration = duration,
@@ -1032,9 +1174,41 @@ namespace PoSumo
                 float age = Time.time - bleeder.startTime;
                 if (bleeder.part == null || age >= bleeder.duration)
                 {
+                    Systems_BloodJets.Close(bleeder.jet);
                     _bleeders.RemoveAt(bleederIndex);
                     continue;
                 }
+
+                Transform partTransform = bleeder.part.transform;
+                Vector3 mouth = partTransform.TransformPoint(bleeder.localPoint);
+                Vector2 outward = partTransform.TransformDirection(bleeder.localDir);
+
+                // A limb kicked off the dohyo keeps its clock but stops spraying:
+                // below the mat there is nothing for the stream to land on, so its
+                // nodes free-fall their whole lifetime and drew metre-long strings
+                // down through the crowd.
+                if (_arena != null && _arena.InverseTransformPoint(mouth).y < BELOW_ARENA_LOCAL_Y)
+                {
+                    continue;
+                }
+
+                // Arterial pressure: a heartbeat riding the (1-t)^2 decay. It drives
+                // BOTH the jet column and the droplets, so the squirt and the mess
+                // it makes pulse together.
+                float pressure = Systems_BloodJets.Pressure(age, bleeder.duration);
+
+                // The jet is driven EVERY frame — it is a continuous column whose
+                // nodes must leave the wound as it moves, or a swinging stump would
+                // draw a dotted line.
+                if (bleeder.jet >= 0)
+                {
+                    float speed = Mathf.Lerp(jetSpeedTrough, jetSpeedPeak, pressure) * bleeder.jetSpeed;
+                    float width = bleeder.jetWidth * (0.55f + 0.6f * pressure);
+                    Systems_BloodJets.Drive(bleeder.jet, mouth, outward, speed,
+                                            bleeder.part.GetPointVelocity(mouth) * 0.9f,
+                                            width, Time.deltaTime);
+                }
+
                 if (Time.time < bleeder.nextEmit) continue;
 
                 // Squared falloff: it pours hard, drops off fast, then tails to a
@@ -1043,7 +1217,7 @@ namespace PoSumo
                 float t = Mathf.Clamp01(age / Mathf.Max(0.01f, bleeder.duration));
                 float flow = (1f - t) * (1f - t);
 
-                int droplets = Mathf.Max(1, Mathf.RoundToInt(Mathf.Lerp(1f, bleeder.peakDroplets, flow)));
+                int droplets = Mathf.Max(1, Mathf.RoundToInt(Mathf.Lerp(1f, bleeder.peakDroplets, pressure)));
                 // Puffs also thin out, so the very end is the odd drop, not a
                 // metronome of one-droplet bursts.
                 float interval = Mathf.Lerp(bleeder.peakInterval * 4f, bleeder.peakInterval, flow);
@@ -1051,14 +1225,99 @@ namespace PoSumo
                 bleeder.nextEmit = Time.time + interval;
                 _bleeders[bleederIndex] = bleeder;
 
-                // Pressure falls with the flow: the opening jet shoots, and what is
-                // left at the end of the bleed runs out under its own weight.
-                float jet = Mathf.Lerp(1f, Mathf.Max(1f, bleeder.jetSpeed), flow);
+                // Droplets leave at the same pulsing pressure as the column, so on
+                // each beat the spray shoots and between beats it dribbles.
+                float jet = Mathf.Lerp(1f, Mathf.Max(1f, bleeder.jetSpeed), pressure);
+                Systems_DustPuff.BloodSpray(mouth, outward, droplets, jet);
+            }
+        }
 
-                Transform partTransform = bleeder.part.transform;
-                Systems_DustPuff.BloodSpray(partTransform.TransformPoint(bleeder.localPoint),
-                                            partTransform.TransformDirection(bleeder.localDir),
-                                            droplets, jet);
+        /// Drives every wound decal whose blood is still running or drying: steers
+        /// its runs toward the CURRENT downhill while wet (a fighter who goes over
+        /// has his blood run the new way, slowly, as liquid would), releases a drop
+        /// from each run's bead on the schedule the shader is drawing, and writes
+        /// the state back into the renderer colour. A dry decal is frozen and
+        /// dropped from the list — it never costs another frame.
+        private void TickWetDecals()
+        {
+            float now = Time.time;
+            float steer = 1f - Mathf.Exp(-Time.deltaTime * 2.5f);
+            for (int wetIndex = _wet.Count - 1; wetIndex >= 0; wetIndex--)
+            {
+                WetDecal wet = _wet[wetIndex];
+                if (wet.renderer == null)
+                {
+                    _wet.RemoveAt(wetIndex);
+                    continue;
+                }
+                float age = now - wet.bornAt;
+                Transform decal = wet.renderer.transform;
+                if (age < Systems_BloodDrips.WET_SECONDS)
+                {
+                    wet.angle = Mathf.LerpAngle(wet.angle, DownhillAngle(decal), steer);
+                }
+                float radians = wet.angle * Mathf.Deg2Rad;
+                var runDirection = new Vector2(Mathf.Cos(radians), Mathf.Sin(radians));
+                wet.renderer.color = Systems_BloodDrips.Encode(age, runDirection, wet.seed, wet.streams, wet.strength);
+
+                bool attached = !(wet.head && body != null && body.HeadDetached);
+                if (wet.streams > 0 && age < Systems_BloodDrips.WET_SECONDS && attached)
+                {
+                    ReleaseDrops(ref wet, age, runDirection, decal);
+                }
+
+                if (age >= Systems_BloodDrips.DRY_SECONDS)
+                {
+                    _wet.RemoveAt(wetIndex);
+                }
+                else
+                {
+                    _wet[wetIndex] = wet;
+                }
+            }
+        }
+
+        /// World "down" expressed in the decal's own sprite space, as an angle.
+        /// The FULL world-to-local matrix, scale and shear included, because that
+        /// is the space the shader's UVs live in: a run drawn along this direction
+        /// in UV comes out pointing straight down on screen however the limb is
+        /// rotated or stretched.
+        private static float DownhillAngle(Transform decal)
+        {
+            Vector3 down = decal.worldToLocalMatrix.MultiplyVector(Vector3.down);
+            return Mathf.Atan2(down.y, down.x) * Mathf.Rad2Deg;
+        }
+
+        /// One drop off each run whose bead has filled since the last frame.
+        private void ReleaseDrops(ref WetDecal wet, float age, Vector2 runDirection, Transform decal)
+        {
+            for (int streamIndex = 0; streamIndex < wet.streams; streamIndex++)
+            {
+                Systems_BloodDrips.Stream stream = Systems_BloodDrips.StreamAt(wet.seed, streamIndex);
+                int due = Mathf.FloorToInt(Systems_BloodDrips.DropProgress(stream, age));
+                int released = streamIndex == 0 ? wet.drops0 : streamIndex == 1 ? wet.drops1 : wet.drops2;
+                if (due <= released)
+                {
+                    continue;
+                }
+                if (streamIndex == 0) wet.drops0 = due;
+                else if (streamIndex == 1) wet.drops1 = due;
+                else wet.drops2 = due;
+
+                Vector3 tip = decal.TransformPoint(Systems_BloodDrips.TipLocal(stream, runDirection, age));
+                // Let go from just BELOW the body it is running on: a drop born
+                // inside its own part's collider would hit it on the first step and
+                // splash straight back where it started.
+                if (wet.part != null)
+                {
+                    for (int step = 0; step < 24 && wet.part.OverlapPoint(tip); step++)
+                    {
+                        tip.y -= 0.01f;
+                    }
+                }
+                Vector2 carry = wet.part != null ? wet.part.GetPointVelocity(tip) : Vector2.zero;
+                float size = Mathf.Clamp(stream.width * 2f * wet.quadSize * 1.3f, 0.016f, 0.05f);
+                Systems_DustPuff.BloodDrip(tip, carry + new Vector2(0f, -0.25f), size);
             }
         }
 
@@ -1153,6 +1412,27 @@ namespace PoSumo
             // a uniform local scale would smear the decal into a streak. Divide the
             // wanted world size back out through the host's own scale to keep it round.
             float size = Mathf.Lerp(maxSize * 0.45f, maxSize, mark.strength);
+            Material wound = mark.blood ? Systems_BloodDrips.WoundMaterial() : null;
+            if (wound != null)
+            {
+                // The wound is drawn small in its quad so the runs have room: the
+                // quad is the wound's diameter divided by its UV diameter. A plain
+                // spot fills its quad and is drawn a little tighter than the old
+                // soft blob, whose visible edge sat well inside its sprite.
+                float uvRadius = mark.streams > 0
+                    ? Systems_BloodDrips.STREAMED_WOUND_RADIUS
+                    : Systems_BloodDrips.SPOT_WOUND_RADIUS;
+                if (mark.streams == 0) size *= 0.75f;
+                size /= 2f * uvRadius;
+                // NOT randomly rotated, unlike a bruise. A rotated child of a
+                // non-uniformly scaled part (a shin is 0.11 x 0.38) is SHEARED, and
+                // dividing the size by lossyScale only squares it up when the axes
+                // line up. On a small soft bruise the skew never showed; on a wound
+                // quad several times the wound's size it turned the stump on a
+                // pelvis into a 1.3 x 0.6 m smear of red shards. Variety comes from
+                // the seed, and the run direction from gravity, so nothing is lost.
+                go.transform.localRotation = Quaternion.identity;
+            }
             Vector3 lossy = anchor.lossyScale;
             go.transform.localScale = new Vector3(
                 Mathf.Approximately(lossy.x, 0f) ? size : size / Mathf.Abs(lossy.x),
@@ -1175,6 +1455,13 @@ namespace PoSumo
             {
                 renderer.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
             }
+            _decals.Add(go);
+
+            if (wound != null)
+            {
+                PaintWound(mark, renderer, wound, size);
+                return;
+            }
             renderer.color = mark.blood
                 // Blood: dark red, nearly opaque, and it stays.
                 ? new Color(0.42f, 0.02f, 0.03f, Mathf.Lerp(0.5f, 0.92f, mark.strength))
@@ -1182,8 +1469,55 @@ namespace PoSumo
                 // fighter colour and on the photographic faces alike.
                 : new Color(0.05f, 0.02f, 0.05f,
                             Mathf.Lerp(minOpacityPerHit, maxOpacityPerHit, mark.strength));
+        }
 
-            _decals.Add(go);
+        /// A blood mark as a PoSumo/BloodWound decal. The renderer colour carries
+        /// its state (Systems_BloodDrips.Encode); a wound still wet is handed to
+        /// TickWetDecals. A REPLAYED mark keeps its original birth time, so a cut
+        /// from the quarter-final shows up in the semi already run and dried
+        /// instead of bleeding again.
+        private void PaintWound(Mark mark, SpriteRenderer renderer, Material wound, float quadSize)
+        {
+            renderer.sprite = Systems_BloodDrips.QuadSprite();
+            renderer.sharedMaterial = wound;
+
+            Transform decal = renderer.transform;
+            float angle = DownhillAngle(decal);
+            float age = Time.time - mark.bornAt;
+            float radians = angle * Mathf.Deg2Rad;
+            renderer.color = Systems_BloodDrips.Encode(age, new Vector2(Mathf.Cos(radians), Mathf.Sin(radians)),
+                                                       mark.seed, mark.streams, mark.strength);
+            if (age >= Systems_BloodDrips.DRY_SECONDS)
+            {
+                return;
+            }
+
+            bool head = mark.partIndex < 0;
+            Rigidbody2D part = head
+                ? body.Chest
+                : (body.Parts != null && mark.partIndex < body.Parts.Length ? body.Parts[mark.partIndex] : null);
+            // Drops already released before a replay stay released.
+            int already = 0;
+            if (mark.streams > 0)
+            {
+                already = Mathf.FloorToInt(Systems_BloodDrips.DropProgress(
+                    Systems_BloodDrips.StreamAt(mark.seed, 0), age));
+            }
+            _wet.Add(new WetDecal
+            {
+                renderer = renderer,
+                part = part,
+                bornAt = mark.bornAt,
+                angle = angle,
+                quadSize = quadSize,
+                strength = mark.strength,
+                seed = mark.seed,
+                streams = mark.streams,
+                head = head,
+                drops0 = already,
+                drops1 = already,
+                drops2 = already,
+            });
         }
 
         /// Soft radial blob with a slightly bitten edge — a clean circle reads as a

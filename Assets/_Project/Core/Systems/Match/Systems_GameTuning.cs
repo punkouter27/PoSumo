@@ -105,7 +105,7 @@ namespace PoSumo
         public float diveChancePerSecond = 0.35f;
         [Tooltip("Launch speed of a dive, m/s, applied to every part of the diver. Both referees.")]
         public float diveSpeed = 3.5f;
-        [Tooltip("Head knockouts (motors cut, blood spray). OFF for real sumo: a head clash is not a finish and there is no blood. Bruise marks are unaffected.")]
+        [Tooltip("Head knockouts (motors cut, knockback, the heavy KO wound). OFF for real sumo: a head clash is not a finish. Blood does NOT depend on this any more — see bloodOnHits.")]
         public bool allowKnockout = false;
         [Tooltip("How far the tawara bale stands proud of the clay, in metres. With tawaraFriction near 1 and a narrow tawaraBandWidth this is a real bale a heel can brace against; at 0.005 with a slick wide band it is the old slide-out strip. Read by both referees.")]
         public float tawaraHeight = 0.005f;
@@ -143,6 +143,8 @@ namespace PoSumo
         public float gibSpeed = 11f;
         [Tooltip("Probability that a hit at or above gibSpeed gibs. 1% of QUALIFYING hits, not of all contacts.")]
         [Range(0f, 1f)] public float gibChance = 0.01f;
+        [Tooltip("Blood from hard blows WITHOUT a knockout: face cuts whose blood runs and drips (PoSumo/BloodWound), a nosebleed, the odd body cut. Presentation only — a cut is a bruise that bleeds, with identical damage. Until 2026-12-07 the only blood outside dismemberment came from the head KO, so switching allowKnockout off for real sumo silently took all of it away.")]
+        public bool bloodOnHits = true;
 
         // Which runtime companions the match manager spawns.
         //

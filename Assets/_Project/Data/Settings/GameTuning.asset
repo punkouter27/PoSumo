@@ -36,7 +36,7 @@ MonoBehaviour:
   roundTimeoutSeconds: 0
   betweenRoundsPause: 2.5
   graceSeconds: 0.4
-  gibLosesRound: 0
+  gibLosesRound: 1
   ringOutOnFloorContact: 1
   touchDownLoses: 1
   tachiaiStart: 1
@@ -53,11 +53,12 @@ MonoBehaviour:
   detachAtRedMultiple: 10
   headDetachAtRedMultiple: 1.2
   regionDamageRefractory: 0.15
-  allowDetach: 0
+  allowDetach: 1
   limbDetachChance: 0.5
-  allowGib: 0
+  allowGib: 1
   gibSpeed: 11
   gibChance: 0.01
+  bloodOnHits: 1
   enableArenaBand: 0
   arenaBandBottom: 0.2
   arenaBandTop: 0.88

@@ -28,6 +28,8 @@ namespace PoSumo
         private ParticleSystem _spark;
         private static Texture2D _puffTexture;
         private static Material _particleMaterial;
+        private static Material _bloodDropletMaterial;
+        private static bool _bloodDropletShaderMissing;
 
         /// Multiplier on burst counts and particle caps. 1 everywhere except the
         /// desktop quality tier (Systems_DesktopFx), which raises it — Android's
@@ -52,6 +54,8 @@ namespace PoSumo
             // Material, which renders as magenta rather than erroring.
             _particleMaterial = null;
             _puffTexture = null;
+            _bloodDropletMaterial = null;
+            _bloodDropletShaderMissing = false;
         }
 
         private static Systems_DustPuff Instance
@@ -271,6 +275,28 @@ namespace PoSumo
             }
         }
 
+        /// One drop letting go — off the bead at the end of a running wound
+        /// (Systems_BodyDamage). Same particle system as the spray, so it falls
+        /// under the same gravity, stretches as it speeds up, splashes where it
+        /// lands and leaves a stain on the clay or on whoever it hits.
+        public static void BloodDrip(Vector3 position, Vector2 velocity, float size)
+        {
+            Systems_DustPuff instance = Instance;
+            if (instance == null || instance._blood == null)
+            {
+                return;
+            }
+            var emitParams = new ParticleSystem.EmitParams
+            {
+                position = position,
+                velocity = velocity,
+                startSize = size,
+                startLifetime = 1.6f,
+                applyShapeToPosition = false,
+            };
+            instance._blood.Emit(emitParams, 1);
+        }
+
         /// Position and size the standing haze to match the arena.
         public static void ConfigureHaze(Vector3 center, float halfWidth)
         {
@@ -474,7 +500,11 @@ namespace PoSumo
             ParticleSystem system = CreateSystem("Blood", 12000, 7);
             ParticleSystem.MainModule main = system.main;
             main.startLifetime = new ParticleSystem.MinMaxCurve(0.5f, 1.3f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.02f, 0.055f);
+            // 0.02-0.055 -> 0.01-0.028 with the droplet shader (2026-12-07). The
+            // old soft puff's visible core sat well inside its quad; the lens
+            // shader fills the quad edge to edge, and at the old size a spray
+            // read as a handful of red grains of rice rather than fine droplets.
+            main.startSize = new ParticleSystem.MinMaxCurve(0.01f, 0.028f);
             main.startSpeed = 0f;          // velocity comes from EmitParams
             main.gravityModifier = 2.2f;   // heavy: blood drops, it does not drift
             main.startColor = new ParticleSystem.MinMaxGradient(
@@ -500,7 +530,102 @@ namespace PoSumo
             collision.bounce = 0f;
             collision.dampen = 1f;
             system.gameObject.AddComponent<Systems_RingBlood>();
+
+            // LIQUID, not dots. With the droplet shader each particle is shaded as
+            // a little lens (dark rim, glowing core, one specular pinpoint) and the
+            // renderer stretches it along its velocity, so a drop in flight is a
+            // streak and a drop hanging at the end of a run is a bead. Falls back
+            // to the shared puff material if the shader is missing from the build.
+            Material droplet = BloodDropletMaterial();
+            if (droplet != null)
+            {
+                var renderer = system.GetComponent<ParticleSystemRenderer>();
+                renderer.sharedMaterial = droplet;
+                renderer.renderMode = ParticleSystemRenderMode.Stretch;
+                renderer.velocityScale = 0.02f;
+                renderer.lengthScale = 1.1f;
+                renderer.cameraVelocityScale = 0f;
+                AddBloodSplash(system, droplet);
+            }
             return system;
+        }
+
+        /// A droplet that lands throws a little crown: a Collision sub-emitter, so
+        /// the splash happens wherever the PHYSICS put the drop down — on the clay,
+        /// on a shoulder, on the other fighter's face — with no bookkeeping here.
+        /// Short-lived, no collision of its own and capped, so the worst case (a
+        /// gib's opening frame) only ever thins the splashes, never the stains.
+        private static void AddBloodSplash(ParticleSystem parent, Material material)
+        {
+            var go = new GameObject("BloodSplash");
+            go.transform.SetParent(parent.transform, false);
+            var splash = go.AddComponent<ParticleSystem>();
+            splash.Stop(true, ParticleSystemStopBehavior.StopEmittingAndClear);
+
+            ParticleSystem.MainModule main = splash.main;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.maxParticles = 3000;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.duration = 1f;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.3f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.02f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.7f);
+            main.gravityModifier = 2.4f;
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.6f, 0.04f, 0.04f, 1f),
+                new Color(0.36f, 0.01f, 0.02f, 1f));
+
+            ParticleSystem.EmissionModule emission = splash.emission;
+            emission.enabled = true;
+            emission.rateOverTime = 0f;
+            emission.SetBursts(new[] { new ParticleSystem.Burst(0f, 2, 5) });
+
+            // Upper half-circle: a crown thrown up off the surface.
+            ParticleSystem.ShapeModule shape = splash.shape;
+            shape.enabled = true;
+            shape.shapeType = ParticleSystemShapeType.Circle;
+            shape.radius = 0.005f;
+            shape.arc = 180f;
+
+            ParticleSystem.ColorOverLifetimeModule colour = splash.colorOverLifetime;
+            colour.enabled = true;
+            colour.color = new ParticleSystem.MinMaxGradient(FadeOut(0.7f));
+
+            var renderer = go.GetComponent<ParticleSystemRenderer>();
+            renderer.sharedMaterial = material;
+            renderer.renderMode = ParticleSystemRenderMode.Stretch;
+            renderer.velocityScale = 0.025f;
+            renderer.lengthScale = 1f;
+            renderer.sortingOrder = 7;
+
+            ParticleSystem.SubEmittersModule subEmitters = parent.subEmitters;
+            subEmitters.enabled = true;
+            subEmitters.AddSubEmitter(splash, ParticleSystemSubEmitterType.Collision,
+                                      ParticleSystemSubEmitterProperties.InheritNothing, 0.6f);
+        }
+
+        /// The droplet material, or null when the shader is not in the build.
+        /// Cached for the same reason as ParticleMaterial: one material, one batch.
+        private static Material BloodDropletMaterial()
+        {
+            if (_bloodDropletMaterial != null || _bloodDropletShaderMissing)
+            {
+                return _bloodDropletMaterial;
+            }
+            Shader shader = Shader.Find("PoSumo/BloodDroplet");
+            if (shader == null)
+            {
+                shader = Resources.Load<Shader>("Shaders/PoSumo_BloodDroplet");
+            }
+            if (shader == null || !shader.isSupported)
+            {
+                _bloodDropletShaderMissing = true;
+                Debug.LogWarning("[BLOOD] PoSumo/BloodDroplet unavailable — blood draws as flat puffs.");
+                return null;
+            }
+            _bloodDropletMaterial = new Material(shader) { name = "PoSumo_BloodDroplet" };
+            return _bloodDropletMaterial;
         }
 
         /// Sorting order 9 — ABOVE blood (7). A flash that a droplet can draw over

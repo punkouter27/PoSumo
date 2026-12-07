@@ -113,7 +113,10 @@ namespace PoSumo
                 SpriteRenderer sprite = _renderers[index];
                 // Ground-contact shadows ride on the fighter but are not the
                 // fighter: outlined, they draw rings on the clay under his feet.
-                if (sprite.GetComponent<Systems_BlobShadow>() != null
+                // Wound decals ride inside the silhouette but draw on an opaque
+                // square quad; tagged, they outlined a box around every cut head.
+                if (Systems_BloodDrips.IsWoundQuad(sprite.sprite)
+                    || sprite.GetComponent<Systems_BlobShadow>() != null
                     || sprite.name.StartsWith(CONTACT_SHADOW_PREFIX, System.StringComparison.Ordinal))
                 {
                     sprite.renderingLayerMask &= ~(LayerA | LayerB);

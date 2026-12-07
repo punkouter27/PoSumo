@@ -41,7 +41,8 @@ Shader "PoSumo/RadianceCascades2D"
 
                 // Cascade 0 + 1: 12-direction screen-space bounce gather (fast on WebGL2 & Android).
                 half3 bounce = half3(0, 0, 0);
-                const float TWO_PI = 6.2831853;
+                // TWO_PI is URP Core's macro (Macros.hlsl); redeclaring it as a const
+                // expands to `const float 6.283... = ...` and fails to compile.
                 [unroll] for (int d = 0; d < 12; d++)
                 {
                     float ang = (d + 0.5) * (TWO_PI / 12.0);
