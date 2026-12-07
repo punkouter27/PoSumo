@@ -8,7 +8,17 @@
         "Unity.RenderPipelines.Core.Runtime",
         "Unity.RenderPipelines.Universal.Runtime",
         "Unity.RenderPipelines.Universal.2D.Runtime",
-        "Unity.Timeline"
+        "Unity.Timeline",
+        "Unity.Burst",
+        "Unity.Collections",
+        "Unity.Mathematics",
+        "Unity.Cinemachine",
+        "Unity.VisualEffectGraph.Runtime",
+        "Unity.2D.Animation.Runtime",
+        "Unity.2D.IK.Runtime",
+        "Unity.Splines",
+        "Unity.Addressables",
+        "Unity.ResourceManager"
     ],
     "includePlatforms": [],
     "excludePlatforms": [],

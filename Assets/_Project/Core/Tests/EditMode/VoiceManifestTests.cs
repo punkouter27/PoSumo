@@ -13,9 +13,9 @@ namespace PoSumo.Tests
     public sealed class VoiceManifestTests
     {
         private static readonly Regex StandardFile =
-            new Regex(@"^[a-z0-9]+/(angry|happy|hurt|insult|celebrate)-[1-5]\.wav$");
+            new Regex(@"^[a-z0-9]+/(angry|happy|hurt|insult|celebrate)-[1-5]\.(wav|ogg)$");
         private static readonly Regex LegacyFile =
-            new Regex(@"^[A-Za-z0-9]+_(Angry|Happy|Hurt|Insult|Celebrate)_L[1-5]_[1-5]\.wav$");
+            new Regex(@"^[A-Za-z0-9]+_(Angry|Happy|Hurt|Insult|Celebrate)_L[1-5]_[1-5]\.(wav|ogg)$");
 
         /// From the editor's own data path, not the working directory.
         private static string ProjectRoot => Path.GetDirectoryName(Application.dataPath);
@@ -64,7 +64,8 @@ namespace PoSumo.Tests
                     {
                         Systems_VoiceManifest.Clip clip = cells[level - 1];
                         Assert.AreEqual(level, clip.level);
-                        bool standard = clip.file == Systems_VoiceManifest.StandardFile(fighter.behaviorName, emotion, level);
+                        bool standard = Path.ChangeExtension(clip.file, null)
+                                        == Path.ChangeExtension(Systems_VoiceManifest.StandardFile(fighter.behaviorName, emotion, level), null);
                         bool legacy = LegacyFile.IsMatch(clip.file) && clip.file.StartsWith(fighter.behaviorName + "_");
                         Assert.IsTrue(StandardFile.IsMatch(clip.file) && standard || legacy, $"{id} {emotion} {level}: {clip.file}");
                         Assert.AreEqual(File.Exists(Path.Combine(ProjectRoot, Systems_VoiceManifest.ROOT, clip.file)), clip.exists,

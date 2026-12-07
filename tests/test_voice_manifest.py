@@ -8,8 +8,8 @@ REPO = Path(__file__).resolve().parent.parent
 VOICE_ROOT = REPO / "Assets" / "_Project" / "Data" / "Resources" / "Audio" / "Voice"
 MANIFEST = VOICE_ROOT / "voices.json"
 EMOTIONS = ["angry", "happy", "hurt", "insult", "celebrate"]
-STANDARD = re.compile(r"^([a-z0-9]+)/(angry|happy|hurt|insult|celebrate)-([1-5])\.wav$")
-LEGACY = re.compile(r"^([A-Za-z0-9]+)_(Angry|Happy|Hurt|Insult|Celebrate)_L([1-5])_[1-5]\.wav$")
+STANDARD = re.compile(r"^([a-z0-9]+)/(angry|happy|hurt|insult|celebrate)-([1-5])\.(?:wav|ogg)$")
+LEGACY = re.compile(r"^([A-Za-z0-9]+)_(Angry|Happy|Hurt|Insult|Celebrate)_L([1-5])_[1-5]\.(?:wav|ogg)$")
 
 
 def roster_names():
@@ -28,7 +28,7 @@ def test_manifest_lists_every_fighter_five_by_five():
     assert manifest["levels"] == [1, 2, 3, 4, 5]
     by_id = {character["id"]: character for character in manifest["characters"]}
     names = roster_names()
-    assert len(names) == 16
+    assert len(names) == 8
     assert set(by_id) == {name.lower() for name in names}
     for name in names:
         character = by_id[name.lower()]

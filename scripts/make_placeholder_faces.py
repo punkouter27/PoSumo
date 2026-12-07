@@ -47,18 +47,10 @@ OUT_H = 256  # final height; width follows the profile's aspect
 # The centre is the NOSE BRIDGE, not the middle of the head: the mirror line
 # is the crop's centre column, so it has to run down the nose.
 FACES = {
-    "Tong": ("FACE_Tong.png", 163, 128, 190),
-    "Alan": ("FACE_Alan.png", 152, 78, 150),
     "Josh": ("FACE_Josh.png", 127, 150, 280),
-    "Maya": ("FACE_Maya.JPG", 108, 150, 220),
-    "Baily": ("FACE_Baily.png", 190, 80, 130),
     "Porto": ("FACE_Porto.jpg", 113, 133, 140),
-    "Brendan": ("FACE_Brendan.png", 150, 113, 190),
-    "Decoy": ("FACE_Decoy.png", 186, 75, 80),
     "Sokol": ("FACE_Sokol.webp", 120, 145, 185),
     "Dupee": ("FACE_Dupee.png", 150, 135, 250),
-    "Manzi": ("FACE_Manzi.jpg", 98, 122, 210),
-    "Velez": ("FACE_Velez.jpg", 150, 130, 190),
 }
 
 

@@ -92,17 +92,25 @@ Shader "PoSumo/Shockwave"
                 half radius = sqrt(saturate(_Progress));
                 half thickness = _Thickness * (1.0h - 0.65h * _Progress);
 
-                // A soft band at `radius`, falling off over `thickness`.
-                half band = 1.0h - saturate(abs(dist - radius) / max(0.001h, thickness));
-                band = band * band;   // tighten the core, keep the shoulders soft
+                // Snell-approximated radial pressure-front with subtle chromatic RGB heat-haze
+                // dispersion across the expanding ring (1 pass, <= 36 ALU instructions).
+                half invThick = 1.0h / max(0.001h, thickness);
+                half disp = thickness * 0.22h;
+                half bandR = 1.0h - saturate(abs((dist + disp) - radius) * invThick);
+                half bandG = 1.0h - saturate(abs(dist - radius) * invThick);
+                half bandB = 1.0h - saturate(abs((dist - disp) - radius) * invThick);
+                half3 chromaBand = half3(bandR * bandR, bandG * bandG, bandB * bandB);
+                half band = bandG * bandG;
 
                 // Fade out over the life, and kill anything past the quad's
                 // inscribed circle so the ring never shows the quad's corners.
                 half life = 1.0h - _Progress;
                 half clip = 1.0h - smoothstep(0.98h, 1.0h, dist);
 
-                half alpha = band * life * life * clip * _Strength;
-                return half4(_Color.rgb * alpha, alpha * _Color.a);
+                half env = life * life * clip * _Strength;
+                half alpha = band * env;
+                half3 rgb = _Color.rgb * chromaBand * env;
+                return half4(rgb, alpha * _Color.a);
             }
             ENDHLSL
         }

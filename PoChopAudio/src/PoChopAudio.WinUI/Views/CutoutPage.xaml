@@ -137,6 +137,10 @@
                         <ProgressBar IsIndeterminate="True"
                                      AutomationProperties.Name="Working"
                                      Visibility="{x:Bind ViewModel.IsBusy, Mode=OneWay, Converter={StaticResource BoolToVis}}" />
+                        <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" TextWrapping="Wrap"
+                                   Visibility="{x:Bind ViewModel.StatusMessage, Mode=OneWay, Converter={StaticResource NullToVis}}"
+                                   AutomationProperties.LiveSetting="Polite"
+                                   Foreground="{ThemeResource AccentFillColorDefaultBrush}" FontWeight="SemiBold" />
                         <TextBlock Text="{x:Bind ViewModel.ErrorMessage, Mode=OneWay}" TextWrapping="Wrap"
                                    Visibility="{x:Bind ViewModel.ErrorMessage, Mode=OneWay, Converter={StaticResource NullToVis}}"
                                    AutomationProperties.LiveSetting="Assertive"
@@ -302,6 +306,8 @@
                     <controls:WrapPanel Grid.Column="1" HorizontalSpacing="8" VerticalSpacing="8">
                         <Button Content="Save all to folder..." Command="{x:Bind ViewModel.SaveAllToFolderCommand}"
                                 AutomationProperties.Name="Save every cut-out into a folder" />
+                        <Button Content="Publish to PoSumo" Command="{x:Bind ViewModel.PublishToPoSumoCommand}"
+                                AutomationProperties.Name="Publish cut-out face PNGs directly into PoSumo Faces folder" />
                         <Button Content="Clear" Command="{x:Bind ViewModel.ClearAllCommand}"
                                 AutomationProperties.Name="Discard every photo taken so far" />
                     </controls:WrapPanel>

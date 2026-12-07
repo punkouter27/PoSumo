@@ -42,9 +42,12 @@ namespace PoSumo.EditorTools
             var files = new List<string>();
             if (Directory.Exists(root))
             {
-                foreach (string wav in Directory.GetFiles(root, "*.wav", SearchOption.AllDirectories))
+                foreach (string ext in new[] { "*.wav", "*.ogg" })
                 {
-                    files.Add(wav.Replace('\\', '/').Substring(root.Length + 1));
+                    foreach (string clip in Directory.GetFiles(root, ext, SearchOption.AllDirectories))
+                    {
+                        files.Add(clip.Replace('\\', '/').Substring(root.Length + 1));
+                    }
                 }
             }
 

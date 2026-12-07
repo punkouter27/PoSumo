@@ -47,6 +47,16 @@ namespace PoSumo.EditorTools
             Build("Assets/_Project/Scenes/Training/SCN_TRAIN_GRANDMA.unity", "Builds/GrandmaEnv/GrandmaEnv.exe");
         }
 
+        /// #12 Unified Parameterized Training Env: single headless binary hosting the
+        /// baseline training scene, parameterized at launch via `--env-args -posumoFighter <Name>`
+        /// (Systems_TrainingFighter swaps character sheets and physics scales on load).
+        /// Cuts env build time by 75% (1 build instead of 4 donor builds).
+        [MenuItem("PoSumo/Build Unified Training Env")]
+        public static void BuildUnified()
+        {
+            Build("Assets/_Project/Scenes/Training/SCN_TRAIN_MATT.unity", "Builds/PoSumoTrainEnv/PoSumoTrainEnv.exe");
+        }
+
         // The walk-school and recover-school env entries are gone. Walking is
         // trained inside each fighter's unified scene now — a lane of walk-mode
         // agents sharing the fighter's behavior name — so there is one env per

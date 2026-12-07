@@ -73,12 +73,13 @@ def render(game: str, stamp: str, checks: list[dict], build: str = "") -> str:
 <style>
 :root{{--bg:#0b0f17;--surface:#121826;--text:#e6e9f2;--muted:#9aa3b5;--accent:#6366f1;--ok:#34d399;--warn:#fbbf24;--bad:#f87171;--line:#232c3f}}
 *{{box-sizing:border-box}}body{{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 Inter,system-ui,sans-serif;min-height:100vh;display:flex;flex-direction:column}}
-header{{height:44px;display:flex;align-items:center;justify-content:space-between;padding:0 16px;background:var(--surface);border-bottom:1px solid var(--line)}}
-header a{{color:var(--text);text-decoration:none;font-weight:600}}main{{flex:1;width:100%;max-width:760px;margin:0 auto;padding:16px}}
+header{{min-height:48px;display:flex;align-items:center;justify-content:space-between;gap:8px;padding:0 14px;background:var(--surface);border-bottom:1px solid var(--line)}}
+header a{{color:var(--text);text-decoration:none;font-weight:600;min-height:44px;display:inline-flex;align-items:center;transition:opacity 140ms ease,transform 140ms ease}}
+header a:hover{{opacity:.88;transform:translateY(-1px)}}main{{flex:1;width:100%;max-width:760px;margin:0 auto;padding:16px}}
 h1{{font-size:22px;margin:8px 0 12px}}h2{{font-size:13px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted);margin:20px 0 8px}}
-#banner{{padding:12px 16px;border-radius:8px;font-weight:600;background:var(--surface);border:1px solid var(--line)}}
-.row{{display:flex;justify-content:space-between;gap:12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:6px 0}}
-.name{{overflow-wrap:anywhere}}.st{{white-space:nowrap;font-weight:600}}.ok{{color:var(--ok)}}.warn{{color:var(--warn)}}.bad{{color:var(--bad)}}.muted{{color:var(--muted);font-weight:400}}
+#banner{{padding:12px 16px;border-radius:8px;font-weight:600;background:var(--surface);border:1px solid var(--line);transition:opacity 180ms ease}}
+.row{{display:flex;flex-wrap:wrap;justify-content:space-between;gap:6px 12px;align-items:center;background:var(--surface);border:1px solid var(--line);border-radius:8px;padding:10px 14px;margin:6px 0}}
+.name{{overflow-wrap:anywhere;flex:1 1 180px}}.st{{white-space:nowrap;font-weight:600}}.ok{{color:var(--ok)}}.warn{{color:var(--warn)}}.bad{{color:var(--bad)}}.muted{{color:var(--muted);font-weight:400}}
 .note{{color:var(--muted);font-size:13px;margin:16px 0 0}}.note a{{color:#a5b4fc}}
 footer{{flex:0 0 20px;display:flex;justify-content:flex-end;align-items:center;padding:0 12px;font-size:11px;color:var(--muted)}}
 </style></head>

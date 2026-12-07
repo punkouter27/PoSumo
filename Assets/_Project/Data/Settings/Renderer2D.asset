@@ -13,6 +13,32 @@ MonoBehaviour:
   m_Name: FighterOutline
   m_EditorClassIdentifier: PoSumo.Runtime::PoSumo.Systems_FighterOutlineFeature
   m_Active: 1
+--- !u!114 &-1889205605364165155
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: d7228547625f5cb4492a5db9a426e6ff, type: 3}
+  m_Name: ClusteredLights2D
+  m_EditorClassIdentifier: PoSumo.Runtime::PoSumo.Systems_ClusteredLightsFeature
+  m_Active: 1
+--- !u!114 &-1297962026874284098
+MonoBehaviour:
+  m_ObjectHideFlags: 1
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: fe217c940504cdb4abbc8996e4b13a2e, type: 3}
+  m_Name: RadianceCascades2D
+  m_EditorClassIdentifier: PoSumo.Runtime::PoSumo.Systems_RadianceCascadesFeature
+  m_Active: 1
 --- !u!114 &11400000
 MonoBehaviour:
   m_ObjectHideFlags: 0
@@ -39,7 +65,9 @@ MonoBehaviour:
     probeVolumeBlendStatesCS: {fileID: 0}
   m_RendererFeatures:
   - {fileID: -3730029226934839594}
-  m_RendererFeatureMap: d656b93e2e463cccl
+  - {fileID: -1297962026874284098}
+  - {fileID: -1889205605364165155}
+  m_RendererFeatureMap: d656b93e2e463cccbe5736d869b6fceddd9597e88231c8e5l
   m_LayerMask:
     serializedVersion: 2
     m_Bits: 4294967295

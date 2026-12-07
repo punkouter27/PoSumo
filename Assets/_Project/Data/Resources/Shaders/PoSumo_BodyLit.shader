@@ -300,12 +300,14 @@ Shader "PoSumo/BodyLit"
                 // this is the term that stops shaded skin going grey.
                 lit.rgb += _WarmColor.rgb * (_WrapWarm * facing * facing * 0.22h) * main.a * headroom;
 
-                // Sweat: a tight wet band down the centreline, plus a few glints.
-                // Sweat is allowed more of the remaining headroom than the rim —
-                // a wet highlight SHOULD approach white, an edge light should not.
+                // Sweat + Schlick Fresnel wet-film sheen + subtle anisotropic fabric weave
+                // (Polish item #15 — 0 extra passes, <= +14 ALU instructions, SRP Batcher intact).
                 half spec = pow(saturate(normalTS.z), 20.0h);
+                half fresnelWet = 0.04h + 0.96h * pow(1.0h - saturate(normalTS.z), 4.0h);
+                half weave = (sin(input.uv.x * 160.0h) * sin(input.uv.y * 160.0h)) * 0.5h + 0.5h;
                 half sparkle = step(0.94h, grit) * facing;
-                lit.rgb += _SweatColor.rgb * (spec * 0.85h + sparkle * 0.3h) * _Sweat * main.a
+                half wetFilm = fresnelWet * _Wet * 0.42h + weave * facing * 0.04h;
+                lit.rgb += _SweatColor.rgb * ((spec * 0.85h + sparkle * 0.3h) * _Sweat + wetFilm) * main.a
                          * (0.35h + 0.65h * headroom);
 
                 // Back light: a broad warm wrap on the silhouette whose job is

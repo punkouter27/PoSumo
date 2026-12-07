@@ -42,8 +42,8 @@ VALID_PREFIXES = {"Agent_", "Sensor_", "Reward_", "Systems_"}
 SCRIPT_FOLDERS = {"Agent", "Sensor", "Reward", "Systems"}
 MOODS = "Happy|Angry|Hurt|Insult|Celebrate"
 FACE_RE = re.compile(rf"^[A-Za-z0-9]+_(Neutral|(?:{MOODS})_[1-5])\.png$")
-VOICE_RE = re.compile(rf"^[A-Za-z0-9]+_(?:{MOODS})_L[1-5]_[1-5]\.wav$")
-STANDARD_VOICE_RE = re.compile(r"^(?:angry|happy|hurt|insult|celebrate)-[1-5]\.wav$")
+VOICE_RE = re.compile(rf"^[A-Za-z0-9]+_(?:{MOODS})_L[1-5]_[1-5]\.(?:wav|ogg)$")
+STANDARD_VOICE_RE = re.compile(r"^(?:angry|happy|hurt|insult|celebrate)-[1-5]\.(?:wav|ogg)$")
 NEW_ASSET_NAMES = {
     ".prefab": re.compile(r"^[A-Z][A-Za-z0-9]*$"),
     ".mat": re.compile(r"^MAT_[A-Z][A-Za-z0-9]*$"),
@@ -67,7 +67,7 @@ def audit_scripts() -> None:
         if folder.name not in SCRIPT_FOLDERS:
             violation(folder, "unexpected folder under Assets/_Project/Agents (exactly Agent/Sensor/Reward allowed)")
     for folder in script_dirs:
-        for cs in sorted(folder.glob("*.cs")):
+        for cs in sorted(folder.rglob("*.cs")):
             match = re.match(r"(Agent|Sensor|Reward|Systems)_", cs.name)
             if not match:
                 violation(cs, "file name lacks a Agent_/Sensor_/Reward_/Systems_ prefix")

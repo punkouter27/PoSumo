@@ -270,6 +270,22 @@
                                 <TextBlock Text="Download ZIP" />
                             </StackPanel>
                         </Button>
+                        <Button Command="{x:Bind ViewModel.PolishAndExportVariantsCommand}"
+                                AutomationProperties.Name="Clean audio and synthesize 5 voice variants per recording"
+                                ToolTipService.ToolTip="Run Voice Polish (de-click, high-pass, noise gate) and export 5 pitch/formant variants">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE9D9;" FontSize="14" />
+                                <TextBlock Text="Polish + 5 Variants..." />
+                            </StackPanel>
+                        </Button>
+                        <Button Command="{x:Bind ViewModel.PublishToPoSumoCommand}"
+                                AutomationProperties.Name="Publish sliced voice lines directly into PoSumo and sync voices.json"
+                                ToolTipService.ToolTip="Write clips straight to PoSumo's Voice folder and update voices.json">
+                            <StackPanel Orientation="Horizontal" Spacing="8">
+                                <FontIcon Glyph="&#xE898;" FontSize="14" />
+                                <TextBlock Text="Publish to PoSumo" />
+                            </StackPanel>
+                        </Button>
                     </controls:WrapPanel>
                 </Grid>
 

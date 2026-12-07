@@ -1,36 +1,17 @@
-# PoSumo Fighter Roster (16 trained fighters)
+# PoSumo Fighter Roster (8 trained fighters)
 
-> **Update 2026-11-22 (tournament standard).** The twelve fighters below that started as
-> placeholders were each promoted to their own trained brain in the Unique01 pass (2026-11-11;
-> see each `MANIFEST.md`), and `borrowedBrainFrom` is empty on every asset. They are real,
-> playable fighters and stay in the roster; a **BYE** is only an empty slot, which a full
-> 16-fighter roster never has. The draw is seeded by tournament Elo (1v16, 8v9, 4v13, 5v12,
-> 2v15, 7v10, 3v14, 6v11), no longer shuffled. The sections below are the 2026-11-10 history.
+> **Update 2026-12-07 (8-fighter roster trim).** Consolidated from 16 down to the **best 8 RL-trained fighters** matching the 8-slot tournament bracket (`Systems_TournamentState.SEED_COUNT = 8`, 0 BYEs): the 4 flagship fighters with 7-mood HD face art and recorded voice banks (**Matt**, **Grandma**, **Nick**, **Kim**) plus the top 4 Unique01 fighters ranked by face texture sharpness and training/bracket performance (**Porto**, **Josh**, **Sokol**, **Dupee**). Removed `Alan`, `Baily`, `Brendan`, `Decoy`, `Manzi`, `Maya`, `Tong`, `Velez`.
 
-**Since 2026-11-10 the bracket is 16 slots**, drawn as a tree: eight seeds down the left,
-eight down the right, the final and champion in the centre. Four fighters are RL-trained;
-the other twelve are **PLACEHOLDERS** that fight on a **borrowed** brain until they are
-trained (`borrowedBrainFrom` on the character asset; the debug panel says PLACEHOLDER).
-They are still RL fighters — there is no heuristic fighter (removed 2026-10-04).
-
-There is no code mirror of this table — each fighter's `<Name>_Character.asset` is the
-single source of truth, and `Systems_TournamentBracket._roster` (SCN_TOURNAMENT) is where
-the entrants are assigned. *PoSumo → Generate Placeholder Fighters* rebuilds the twelve
-and re-wires that roster.
-
-| Fighter | Behavior | Folder | Brain |
-|---|---|---|---|
-| MATT | `Matt` | Matt_v01 | own (`*_lunge01`) |
-| GRANDMA | `Grandma` | Grandma_v01 | own |
-| NICK | `Nick` | Nick_v01 | own |
-| KIM | `Kim` | Kim_v01 | own |
-| Tong, Alan, Josh | same | `<Name>_v01` | borrows **Matt** |
-| Maya, Baily, Porto | same | `<Name>_v01` | borrows **Grandma** |
-| Brendan, Decoy, Sokol | same | `<Name>_v01` | borrows **Nick** |
-| Dupee, Velez, Manzi | same | `<Name>_v01` | borrows **Kim** |
-
-Placeholder bodies are the donor's at ±4% mass / width — kept small because the borrowed
-policy was fitted to the donor's physique.
+| # | Fighter | Behavior | Folder | Brain | Face Art & Highlights |
+|---|---|---|---|---|---|
+| 1 | MATT | `Matt` | `Matt_v01` | own (`Matt.onnx`, 1.60M Unique01) | 7 real HD multi-mood faces + real voices |
+| 2 | GRANDMA | `Grandma` | `Grandma_v01` | own (`Grandma.onnx`, 1.70M Unique01) | 7 real HD multi-mood faces + real voices (reference) |
+| 3 | NICK | `Nick` | `Nick_v01` | own (`Nick.onnx`, 1.57M Unique01) | 7 real HD multi-mood faces + real voices |
+| 4 | KIM | `Kim` | `Kim_v01` | own (`Kim.onnx`, 1.65M Unique01) | 7 real HD multi-mood faces + real voices (heavyweight) |
+| 5 | PORTO | `Porto` | `Porto_v01` | own (`Porto.onnx`, 1.55M Unique01) | Crisp portrait (68 KB); Unique01 Bracket Champion |
+| 6 | JOSH | `Josh` | `Josh_v01` | own (`Josh.onnx`, 1.57M Unique01) | Sharpest portrait (73 KB); opportunist R16 winner |
+| 7 | SOKOL | `Sokol` | `Sokol_v01` | own (`Sokol.onnx`, 1.675M Unique01) | Crisp bearded portrait (62 KB); scrambler |
+| 8 | DUPEE | `Dupee` | `Dupee_v01` | own (`Dupee.onnx`, 1.675M Unique01) | Sharp portrait (62 KB); bulldozer Quarterfinalist |
 
 ## Faces and voices (2026-11-10)
 

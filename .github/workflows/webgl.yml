@@ -47,6 +47,7 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: "3.10"
+          cache: "pip"
       - name: Install the checkers
         run: pip install "ruff==0.17.6" "pytest>=8" pyyaml
       - name: ruff format --check
@@ -55,6 +56,10 @@ jobs:
         run: ruff check .
       - name: pytest
         run: pytest
+      - name: Integrity audit
+        run: python scripts/integrity.py
+      - name: RL preflight gate
+        run: python scripts/rl_preflight_gate.py
       - name: Naming audit
         env:
           EVENT_NAME: ${{ github.event_name }}
@@ -78,6 +83,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: "10.0.x"
+          cache: true
+          cache-dependency-path: PoChopAudio/PoChopAudio.slnx
       - name: Restore
         run: dotnet restore PoChopAudio.slnx
       - name: Format
@@ -111,6 +118,9 @@ jobs:
           test -f site/index.html || { echo "webgl.zip of $TAG has no index.html at its root"; exit 1; }
           test -f site/diag.html || { echo "webgl.zip of $TAG has no diag.html"; exit 1; }
           test -f site/staticwebapp.config.json || { echo "webgl.zip of $TAG has no staticwebapp.config.json (.unityweb would 404)"; exit 1; }
+          ZIP_MB=$(du -m webgl.zip | cut -f1)
+          echo "WebGL zip payload: ${ZIP_MB} MB (budget <= 80 MB)"
+          test "$ZIP_MB" -le 80 || { echo "webgl.zip exceeded 80 MB budget (${ZIP_MB} MB)"; exit 1; }
           # The commit the build was made from (the release is tagged at it) goes into every response as X-Commit.
           SHA=$(gh api "repos/$GITHUB_REPOSITORY/commits/$TAG" --jq .sha)
           test -n "$SHA" || { echo "Cannot resolve $TAG to a commit"; exit 1; }

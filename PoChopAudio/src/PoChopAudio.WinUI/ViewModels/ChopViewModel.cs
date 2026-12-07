@@ -5,6 +5,8 @@ using Microsoft.UI.Dispatching;
 using Microsoft.UI.Xaml;
 using PoChopAudio.Services.Chop;
 using PoChopAudio.Services.Dsp;
+using PoChopAudio.Services.Export;
+using NAudio.Wave;
 using PoChopAudio.WinUI.Common;
 using PoChopAudio.WinUI.Models;
 using PoChopAudio.WinUI.Services;
@@ -600,6 +602,159 @@ public partial class ChopViewModel : ObservableObject, IDisposable
         {
             IsBusy = false;
         }
+    }
+
+    /// <summary>
+    /// Cleans every clip with <see cref="VoicePolishProcessor"/> and synthesizes 5 natural
+    /// pitch/formant variants per clip via <see cref="VariantSynthesizer"/> (item #14).
+    /// </summary>
+    [RelayCommand]
+    public async Task PolishAndExportVariantsAsync()
+    {
+        if (Host is null) return;
+
+        var ready = Files.Where(f => f.IsReady && f.Segments.Count > 0).ToList();
+        if (ready.Count == 0) return;
+
+        var folderPath = await ExportService.ResolveBatchFolderAsync(Host, _settings);
+        if (string.IsNullOrEmpty(folderPath)) return;
+
+        IsBusy = true;
+        ErrorMessage = null;
+        try
+        {
+            var written = 0;
+            foreach (var fileItem in ready)
+            {
+                var stem = Path.GetFileNameWithoutExtension(fileItem.FileName);
+                var firstSeg = fileItem.Segments[0];
+                StatusMessage = $"Polishing and generating 5 variants for {stem}…";
+
+                var rawWav = await Task.Run(
+                    () => _chop.GetClip(fileItem.JobId, firstSeg.Index, ExportKnobs.ToOptions()).OrThrow().Content,
+                    _cts.Token);
+
+                var variantWavs = await Task.Run(() => BuildPolishedVariantWavs(rawWav), _cts.Token);
+                for (var i = 0; i < variantWavs.Count; i++)
+                {
+                    var outPath = Path.Combine(folderPath, $"{stem}_V{i + 1}.wav");
+                    await ExportService.SaveBytesToFileAsync(variantWavs[i], outPath, _cts.Token);
+                    written++;
+                }
+            }
+
+            StatusMessage = $"Polished & exported {written} variant WAVs to {folderPath}";
+            _cues.Play(AudioCue.GrandSuccess);
+            BatchCompleted?.Invoke(true);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to polish and export variants: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    /// <summary>
+    /// Publishes ready sliced takes directly into the PoSumo Unity voice folder and updates
+    /// <c>voices.json</c> using <see cref="PoSumoBridgeExporter"/> (item #19).
+    /// </summary>
+    [RelayCommand]
+    public async Task PublishToPoSumoAsync()
+    {
+        var ready = Files.Where(f => f.IsReady && f.Segments.Count > 0).ToList();
+        if (ready.Count == 0) return;
+
+        var repoRoot = PoSumoBridgeExporter.TryLocatePoSumoRoot(AppContext.BaseDirectory)
+            ?? PoSumoBridgeExporter.TryLocatePoSumoRoot(Environment.CurrentDirectory);
+        if (repoRoot is null && Host is not null)
+        {
+            repoRoot = await ExportService.ResolveBatchFolderAsync(Host, _settings);
+        }
+
+        if (string.IsNullOrWhiteSpace(repoRoot))
+        {
+            ErrorMessage = "Could not locate PoSumo repository root.";
+            return;
+        }
+
+        IsBusy = true;
+        ErrorMessage = null;
+        try
+        {
+            var published = 0;
+            foreach (var fileItem in ready)
+            {
+                var (fighter, emotion, _) = PoSumoBridgeExporter.ParseStemMetadata(fileItem.FileName);
+                foreach (var seg in fileItem.Segments.Take(5))
+                {
+                    var level = Math.Clamp(seg.Index, 1, 5);
+                    var clipBytes = await Task.Run(
+                        () => _chop.GetClip(fileItem.JobId, seg.Index, ExportKnobs.ToOptions()).OrThrow().Content,
+                        _cts.Token);
+                    var outcome = await Task.Run(
+                        () => PoSumoBridgeExporter.PublishVoiceClip(repoRoot, fighter, emotion, level, clipBytes),
+                        _cts.Token);
+                    if (outcome.IsSuccess)
+                    {
+                        published++;
+                    }
+                }
+            }
+
+            StatusMessage = $"Published {published} voice clip(s) directly to PoSumo and synced voices.json.";
+            _cues.Play(AudioCue.GrandSuccess);
+            BatchCompleted?.Invoke(true);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to publish to PoSumo: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
+    }
+
+    private static List<byte[]> BuildPolishedVariantWavs(byte[] wavBytes)
+    {
+        using var ms = new MemoryStream(wavBytes);
+        using var reader = new WaveFileReader(ms);
+        var provider = reader.ToSampleProvider();
+        var sampleRate = provider.WaveFormat.SampleRate;
+        var channels = provider.WaveFormat.Channels;
+
+        var buffer = new List<float>();
+        var chunk = new float[4096];
+        int read;
+        while ((read = provider.Read(chunk, 0, chunk.Length)) > 0)
+        {
+            for (var i = 0; i < read; i++)
+            {
+                buffer.Add(chunk[i]);
+            }
+        }
+
+        var polished = VoicePolishProcessor.Process(buffer.ToArray(), sampleRate, channels);
+        var variants = VariantSynthesizer.SynthesizeVariants(polished, channels, variantCount: 5);
+        var results = new List<byte[]>(variants.Count);
+        foreach (var variant in variants)
+        {
+            using var outMs = new MemoryStream();
+            using (var writer = new WaveFileWriter(outMs, new WaveFormat(sampleRate, 16, channels)))
+            {
+                foreach (var sample in variant)
+                {
+                    writer.WriteSample(Math.Clamp(sample, -1f, 1f));
+                }
+            }
+
+            results.Add(outMs.ToArray());
+        }
+
+        return results;
     }
 
     /// <summary>Saves one detected sound as its own WAV.</summary>

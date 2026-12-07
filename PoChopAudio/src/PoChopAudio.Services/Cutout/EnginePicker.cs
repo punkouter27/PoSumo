@@ -41,6 +41,11 @@ public sealed class EnginePicker
             return remover;
         }
 
+        if (_removers.TryGetValue(CutoutEngine.OnnxBiRefNet, out var biRefNet))
+        {
+            return biRefNet;
+        }
+
         return _removers.GetValueOrDefault(CutoutEngine.OnnxU2Net);
     }
 }

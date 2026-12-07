@@ -1,0 +1,203 @@
+using System.Collections.Generic;
+using Unity.Mathematics;
+using UnityEngine;
+using UnityEngine.Splines;
+
+namespace PoSumo
+{
+    /// Seed-driven Procedural Content Generation (PCG) for PoSumo venues (item #18).
+    /// Generates distinct sumo hall dressing per bout/tournament round using `Unity.Splines`
+    /// (catenary overhead roof garlands, procedural ceremonial banners, and venue palette themes)
+    /// while strictly leaving `Systems_SumoArena`'s physical `ringHalfWidth` and colliders untouched.
+    public sealed class Systems_ProceduralVenue : MonoBehaviour
+    {
+        public enum VenueTheme
+        {
+            GrandKokugikan = 0,
+            LanternNightShrine = 1,
+            AutumnCourtyard = 2,
+            StormOpenAir = 3,
+        }
+
+        public readonly struct VenuePalette
+        {
+            public readonly string Title;
+            public readonly Color RoofAccent;
+            public readonly Color BannerPrimary;
+            public readonly Color BannerSecondary;
+            public readonly Color HazeTint;
+            public readonly Color LanternTint;
+
+            public VenuePalette(string title, Color roof, Color bannerA, Color bannerB, Color haze, Color lantern)
+            {
+                Title = title;
+                RoofAccent = roof;
+                BannerPrimary = bannerA;
+                BannerSecondary = bannerB;
+                HazeTint = haze;
+                LanternTint = lantern;
+            }
+        }
+
+        public int venueSeed = 0;
+        public VenueTheme ActiveTheme { get; private set; }
+        public VenuePalette ActivePalette { get; private set; }
+
+        private readonly List<GameObject> _generated = new List<GameObject>();
+        private Material _mat;
+
+        private void Start()
+        {
+            int seed = venueSeed != 0 ? venueSeed : ComputeDefaultSeed();
+            BuildVenue(seed);
+        }
+
+        public static VenuePalette PaletteFor(VenueTheme theme)
+        {
+            switch (theme)
+            {
+                case VenueTheme.LanternNightShrine:
+                    return new VenuePalette(
+                        "Lantern Night Shrine",
+                        new Color(0.16f, 0.14f, 0.24f),
+                        new Color(0.76f, 0.18f, 0.18f),
+                        new Color(0.95f, 0.72f, 0.26f),
+                        new Color(0.18f, 0.22f, 0.36f),
+                        new Color(1f, 0.56f, 0.22f));
+                case VenueTheme.AutumnCourtyard:
+                    return new VenuePalette(
+                        "Autumn Shrine Courtyard",
+                        new Color(0.32f, 0.20f, 0.14f),
+                        new Color(0.84f, 0.42f, 0.14f),
+                        new Color(0.94f, 0.80f, 0.44f),
+                        new Color(0.55f, 0.38f, 0.28f),
+                        new Color(1f, 0.74f, 0.35f));
+                case VenueTheme.StormOpenAir:
+                    return new VenuePalette(
+                        "Stormy Open-Air Dohyo",
+                        new Color(0.14f, 0.19f, 0.25f),
+                        new Color(0.24f, 0.42f, 0.68f),
+                        new Color(0.84f, 0.88f, 0.94f),
+                        new Color(0.28f, 0.36f, 0.48f),
+                        new Color(0.75f, 0.88f, 1f));
+                default:
+                    return new VenuePalette(
+                        "Grand Kokugikan",
+                        new Color(0.22f, 0.18f, 0.15f),
+                        new Color(0.52f, 0.16f, 0.44f),
+                        new Color(0.92f, 0.78f, 0.34f),
+                        new Color(0.42f, 0.44f, 0.55f),
+                        new Color(1f, 0.64f, 0.30f));
+            }
+        }
+
+        /// Builds procedural spline garlands and flanking banners deterministically from `seed`.
+        public void BuildVenue(int seed)
+        {
+            ClearGenerated();
+            ActiveTheme = (VenueTheme)(Mathf.Abs(seed) % 4);
+            ActivePalette = PaletteFor(ActiveTheme);
+
+            Shader sh = Shader.Find("Sprites/Default");
+            if (_mat == null)
+            {
+                _mat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+            }
+
+            Systems_GameMatchManager mgr = FindAnyObjectByType<Systems_GameMatchManager>();
+            Vector3 home = mgr != null ? mgr.transform.position : transform.position;
+
+            // 1) Spline-driven ceremonial rope garland draped across the upper hall.
+            BuildSplineGarland(home, seed);
+
+            // 2) Seeded ceremonial nobori banners flanking the far backdrop (behind crowd layer).
+            var rng = new System.Random(seed ^ 0x51A3);
+            int bannerPairs = 3;
+            for (int i = 0; i < bannerPairs; i++)
+            {
+                float xOff = 4.9f + i * 1.15f + (float)(rng.NextDouble() * 0.25 - 0.125);
+                float h = 1.6f + (float)(rng.NextDouble() * 0.6);
+                Color col = (i % 2 == 0) ? ActivePalette.BannerPrimary : ActivePalette.BannerSecondary;
+                SpawnBanner($"Nobori_L_{i}", home + new Vector3(-xOff, 2.3f, 0f), 0.36f, h, col);
+                SpawnBanner($"Nobori_R_{i}", home + new Vector3(xOff, 2.3f, 0f), 0.36f, h, col);
+            }
+
+            // 3) Gently harmonize atmosphere haze and lantern hues with the generated venue.
+            Systems_ArenaAtmosphere atm = FindAnyObjectByType<Systems_ArenaAtmosphere>();
+            if (atm != null) atm.hazeColor = ActivePalette.HazeTint;
+
+            Systems_ArenaLanterns lanterns = FindAnyObjectByType<Systems_ArenaLanterns>();
+            if (lanterns != null) lanterns.lanternColor = ActivePalette.LanternTint;
+        }
+
+        private void BuildSplineGarland(Vector3 home, int seed)
+        {
+            var spline = new Spline();
+            float sag = 0.55f + (Mathf.Abs(seed) % 3) * 0.15f;
+            spline.Add(new BezierKnot(new float3(home.x - 5.4f, home.y + 4.8f, 0f)));
+            spline.Add(new BezierKnot(new float3(home.x, home.y + 4.8f - sag, 0f)));
+            spline.Add(new BezierKnot(new float3(home.x + 5.4f, home.y + 4.8f, 0f)));
+
+            var go = new GameObject("PCG_SplineGarland");
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            const int samples = 24;
+            lr.positionCount = samples;
+            lr.startWidth = 0.06f;
+            lr.endWidth = 0.06f;
+            lr.useWorldSpace = true;
+            lr.sharedMaterial = _mat;
+            lr.startColor = ActivePalette.BannerSecondary;
+            lr.endColor = ActivePalette.BannerPrimary;
+            lr.sortingOrder = -3;
+
+            for (int i = 0; i < samples; i++)
+            {
+                float t = i / (float)(samples - 1);
+                float3 pos = SplineUtility.EvaluatePosition(spline, t);
+                lr.SetPosition(i, new Vector3(pos.x, pos.y, 0f));
+            }
+            _generated.Add(go);
+        }
+
+        private void SpawnBanner(string goName, Vector3 pos, float width, float height, Color color)
+        {
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = goName;
+            Collider col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            go.transform.SetParent(transform, false);
+            go.transform.position = pos;
+            go.transform.localScale = new Vector3(width, height, 1f);
+
+            var mr = go.GetComponent<MeshRenderer>();
+            var mat = new Material(_mat);
+            mat.color = new Color(color.r, color.g, color.b, 0.72f);
+            mr.sharedMaterial = mat;
+            mr.sortingOrder = -8;
+            _generated.Add(go);
+        }
+
+        private static int ComputeDefaultSeed()
+        {
+            // Vary deterministically across tournament progression when no explicit seed is set.
+            int matchSeed = System.DateTime.UtcNow.DayOfYear * 31 + Time.frameCount;
+            return matchSeed;
+        }
+
+        private void ClearGenerated()
+        {
+            for (int i = 0; i < _generated.Count; i++)
+            {
+                if (_generated[i] != null) Destroy(_generated[i]);
+            }
+            _generated.Clear();
+        }
+
+        private void OnDestroy()
+        {
+            ClearGenerated();
+            if (_mat != null) Destroy(_mat);
+        }
+    }
+}

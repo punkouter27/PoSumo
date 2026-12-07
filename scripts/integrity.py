@@ -62,24 +62,24 @@ STATIC_ALLOWLIST = {
         "Assets/_Project/Agents/Agent/Agent_BipedBody.cs",
         "_bodyMat",
     ): "shared material cache; object outlives Play sessions",
-    ("Assets/_Project/Core/Systems/Systems_ArenaAtmosphere.cs", "_shaftSprite"): "shared sprite cache",
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_litSprite"): "shared sprite cache",
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_unlitSprite"): "shared sprite cache",
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_bodyShader"): "Shader.Find cache",
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_normalMap"): "texture cache",
-    ("Assets/_Project/Core/Systems/Systems_BlobShadow.cs", "_softDisc"): "shared sprite cache",
-    ("Assets/_Project/Core/Systems/Systems_RingSqueezeCue.cs", "_edgeFade"): "shared texture cache",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaAtmosphere.cs", "_shaftSprite"): "shared sprite cache",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_litSprite"): "shared sprite cache",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_unlitSprite"): "shared sprite cache",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_bodyShader"): "Shader.Find cache",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_normalMap"): "texture cache",
+    ("Assets/_Project/Core/Systems/Match/Systems_BlobShadow.cs", "_softDisc"): "shared sprite cache",
+    ("Assets/_Project/Core/Systems/VFX/Systems_RingSqueezeCue.cs", "_edgeFade"): "shared texture cache",
     # Log-once / resolve-once latches — persisting them only suppresses repeat
     # warnings inside one Editor session; reflection lookups are deterministic.
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_bodyShaderMissingLogged"): "log-once latch",
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_normalQualityField"): "reflection lookup cache",
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_useNormalMapField"): "reflection lookup cache",
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_normalReflectionResolved"): "resolve-once latch",
-    ("Assets/_Project/Core/Systems/Systems_ArenaLighting.cs", "_normalReflectionWarned"): "warn-once latch",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_bodyShaderMissingLogged"): "log-once latch",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_normalQualityField"): "reflection lookup cache",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_useNormalMapField"): "reflection lookup cache",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_normalReflectionResolved"): "resolve-once latch",
+    ("Assets/_Project/Core/Systems/VFX/Systems_ArenaLighting.cs", "_normalReflectionWarned"): "warn-once latch",
     # Self-healing singleton: nulled in OnDestroy and re-checked with Unity's ==
     # (which sees a destroyed object as null) before every reuse.
     (
-        "Assets/_Project/Core/Systems/Systems_Telemetry.cs",
+        "Assets/_Project/Core/Systems/Debug/Systems_Telemetry.cs",
         "_instance",
     ): "singleton, nulled in OnDestroy, Unity-null re-checked before reuse",
 }

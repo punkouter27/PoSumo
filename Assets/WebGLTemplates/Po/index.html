@@ -15,26 +15,39 @@
       html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
                    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
       body { display: flex; flex-direction: column; height: 100dvh; }
-      #po-bar { flex: 0 0 44px; display: flex; align-items: center; justify-content: space-between;
+      #po-bar { flex: 0 0 48px; display: flex; align-items: center; justify-content: space-between;
                 padding: 0 8px 0 14px; background: var(--surface); border-bottom: 1px solid var(--line); }
       #po-bar h1 { margin: 0; font-size: 15px; line-height: 1; }
       #po-bar a.po-brand { color: var(--text); text-decoration: none; font-weight: 600; font-size: 15px; letter-spacing: 0.02em; }
-      #po-bar .po-actions { display: flex; gap: 6px; }
-      #po-bar .po-btn { width: 36px; height: 36px; display: inline-grid; place-items: center; border-radius: 8px;
+      #po-bar .po-actions { display: flex; gap: 6px; align-items: center; }
+      #po-bar .po-btn { width: 44px; height: 44px; display: inline-grid; place-items: center; border-radius: 8px;
                         border: 1px solid var(--line); background: var(--bg); color: var(--text); text-decoration: none;
-                        font: 18px/1 system-ui, sans-serif; cursor: pointer; padding: 0; }
-      #po-bar .po-btn:hover, #po-bar .po-btn:focus-visible { border-color: var(--accent); outline: none; }
+                        font: 18px/1 system-ui, sans-serif; cursor: pointer; padding: 0;
+                        transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, border-color 140ms ease;
+                        will-change: transform, opacity; }
+      #po-bar .po-btn:hover { transform: translateY(-1px) scale(1.03); border-color: var(--accent); }
+      #po-bar .po-btn:active { transform: scale(0.96); opacity: 0.88; }
+      #po-bar .po-btn:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
       #frame { position: relative; flex: 1 1 auto; min-height: 0; }
       #unity-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; background: var(--bg);
                       outline: none; touch-action: none; }
       #loading { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center;
-                 justify-content: center; gap: 14px; font-weight: 600; font-size: 14px; letter-spacing: 0.12em; }
+                 justify-content: center; gap: 14px; font-weight: 600; font-size: 14px; letter-spacing: 0.12em;
+                 background: var(--bg); opacity: 1; transform: translateY(0) scale(1);
+                 transition: opacity 280ms ease, transform 280ms cubic-bezier(0.22, 1, 0.36, 1);
+                 will-change: opacity, transform; }
+      #loading.is-hidden { opacity: 0; transform: translateY(-8px) scale(0.98); pointer-events: none; }
       #bar { width: min(60%, 360px); height: 6px; border-radius: 3px; background: var(--surface); overflow: hidden; }
-      #fill { width: 0; height: 100%; background: var(--accent); }
+      /* GPU-composited progress via scaleX — zero layout reflow on every loader tick. */
+      #fill { width: 100%; height: 100%; background: var(--accent); transform-origin: left center;
+              transform: scaleX(0); will-change: transform; }
       #error { position: absolute; left: 8%; right: 8%; bottom: 8%; display: none; padding: 12px; border-radius: 6px;
                background: #5a1a1a; color: #fff; font-size: 13px; line-height: 1.4; }
       #po-foot { flex: 0 0 20px; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px;
                  font-size: 11px; color: var(--muted); background: var(--bg); }
+      @media (prefers-reduced-motion: reduce) {
+        #po-bar .po-btn, #loading { transition: none; }
+      }
     </style>
   </head>
   <body>
@@ -49,7 +62,7 @@
          so pinching on the game still goes to the game, not the browser). -->
     <main id="frame">
       <canvas id="unity-canvas" tabindex="-1"></canvas>
-      <div id="loading"><div>{{{ PRODUCT_NAME }}}</div><div id="bar"><div id="fill"></div></div></div>
+      <div id="loading"><div>{{{ PRODUCT_NAME }}}</div><div id="bar"><div id="fill"></div></div><div id="pct" style="font-size:12px;color:var(--muted);letter-spacing:0.06em;">Loading&hellip; 0%</div></div>
       <div id="error"></div>
     </main>
     <footer id="po-foot"><span class="po-version">v{{{ PRODUCT_VERSION }}}</span></footer>
@@ -99,10 +112,13 @@
       script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
       script.onload = function () {
         createUnityInstance(canvas, config, function (progress) {
-          fill.style.width = (100 * progress) + "%";
+          var p = Math.max(0, Math.min(1, progress));
+          fill.style.transform = "scaleX(" + p + ")";
+          var pct = document.getElementById("pct");
+          if (pct) pct.textContent = "Loading\u2026 " + Math.round(p * 100) + "%";
         }).then(function (unityInstance) {
           instance = unityInstance;
-          loading.style.display = "none";
+          loading.classList.add("is-hidden");
           canvas.focus();
         }).catch(function (message) {
           showError(String(message));

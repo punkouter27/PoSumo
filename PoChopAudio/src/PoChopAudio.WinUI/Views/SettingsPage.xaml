@@ -20,9 +20,26 @@
         be. The backdrop now runs behind every page from MainWindow, and an opaque card over a
         gradient reads as a hole punched in the page - the reasoning App.xaml records for the brush.
     -->
-    <ScrollViewer Padding="24,16,24,32"
-                  HorizontalScrollMode="Disabled"
-                  HorizontalScrollBarVisibility="Disabled">
+    <Grid>
+        <VisualStateManager.VisualStateGroups>
+            <VisualStateGroup>
+                <!-- Matches ChopPage and CutoutPage: reserves room for the collapsed
+                     NavigationView hamburger on narrow windows so it never paints over the title. -->
+                <VisualState x:Name="WideShell">
+                    <VisualState.StateTriggers>
+                        <AdaptiveTrigger MinWindowWidth="641" />
+                    </VisualState.StateTriggers>
+                    <VisualState.Setters>
+                        <Setter Target="PageScroller.Padding" Value="24,16,24,32" />
+                    </VisualState.Setters>
+                </VisualState>
+            </VisualStateGroup>
+        </VisualStateManager.VisualStateGroups>
+
+        <ScrollViewer x:Name="PageScroller"
+                      Padding="64,16,24,32"
+                      HorizontalScrollMode="Disabled"
+                      HorizontalScrollBarVisibility="Disabled">
         <StackPanel Spacing="12" MaxWidth="820" HorizontalAlignment="Center">
 
             <StackPanel Spacing="2">
@@ -291,5 +308,6 @@
             </Border>
 
         </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+    </Grid>
 </Page>

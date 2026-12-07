@@ -5,6 +5,7 @@ using Microsoft.UI.Xaml;
 using Microsoft.UI.Xaml.Media.Imaging;
 using PoChopAudio.Services.Cutout;
 using PoChopAudio.Services.Dsp;
+using PoChopAudio.Services.Export;
 using PoChopAudio.WinUI.Common;
 using PoChopAudio.WinUI.Models;
 using PoChopAudio.WinUI.Services;
@@ -56,6 +57,9 @@ public partial class CutoutViewModel : ObservableObject, IDisposable
 
     [ObservableProperty]
     private string? _errorMessage;
+
+    [ObservableProperty]
+    private string? _statusMessage;
 
     [ObservableProperty]
     private bool _isCapturing;
@@ -332,6 +336,60 @@ public partial class CutoutViewModel : ObservableObject, IDisposable
     {
         Tuning.Reset();
         await ReapplyAllAsync();
+    }
+
+    /// <summary>
+    /// Publishes every ready cut-out headshot directly into PoSumo's <c>Faces/</c> folder using
+    /// <see cref="PoSumoBridgeExporter"/> (item #19).
+    /// </summary>
+    [RelayCommand]
+    public async Task PublishToPoSumoAsync()
+    {
+        var ready = Files.Where(f => f.Status == ItemProcessingStatus.Ready && f.CutoutPngBytes is { Length: > 0 }).ToList();
+        if (ready.Count == 0) return;
+
+        var repoRoot = PoSumoBridgeExporter.TryLocatePoSumoRoot(AppContext.BaseDirectory)
+            ?? PoSumoBridgeExporter.TryLocatePoSumoRoot(Environment.CurrentDirectory);
+        if (repoRoot is null && Host is not null)
+        {
+            repoRoot = await ExportService.ResolveBatchFolderAsync(Host, _settings);
+        }
+
+        if (string.IsNullOrWhiteSpace(repoRoot))
+        {
+            ErrorMessage = "Could not locate PoSumo repository root.";
+            return;
+        }
+
+        IsBusy = true;
+        ErrorMessage = null;
+        try
+        {
+            var published = 0;
+            foreach (var item in ready)
+            {
+                var (fighter, emotion, level) = PoSumoBridgeExporter.ParseStemMetadata(item.FileName);
+                var mood = level is not null ? emotion : "Neutral";
+                var outcome = await Task.Run(
+                    () => PoSumoBridgeExporter.PublishFacePng(repoRoot, fighter, item.CutoutPngBytes!, mood, level),
+                    _cts.Token);
+                if (outcome.IsSuccess)
+                {
+                    published++;
+                }
+            }
+
+            StatusMessage = $"Published {published} face PNG(s) directly to PoSumo Faces/.";
+            _cues.Play(AudioCue.GrandSuccess);
+        }
+        catch (Exception ex)
+        {
+            ErrorMessage = $"Failed to publish faces to PoSumo: {ex.Message}";
+        }
+        finally
+        {
+            IsBusy = false;
+        }
     }
 
     /// <summary>Adds one in-memory photo and cuts it out. Nothing touches disk or a network.</summary>

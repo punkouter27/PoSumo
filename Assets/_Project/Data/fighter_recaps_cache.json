@@ -1,0 +1,88 @@
+{
+  "schema_version": 1,
+  "provider_resolved": "local",
+  "runtime_api_cost_usd": 0.0,
+  "cache_hits": 0,
+  "fighters": [
+    {
+      "fighter": "Matt",
+      "spirit_animal": "Bear",
+      "style": "baseline",
+      "bio": "Matt channels the Bear: Heavy balanced grappler who walks straight through center ring. Signature style: baseline.",
+      "headline": "MATT (1200 ELO) \u2014 BASELINE CONTENDER",
+      "provider": "local-deterministic",
+      "content_hash": "5a85548e64e8c694",
+      "batch_provider_resolved": "local"
+    },
+    {
+      "fighter": "Grandma",
+      "spirit_animal": "Owl",
+      "style": "patient",
+      "bio": "Grandma channels the Owl: Patient counter-specialist waiting for opponents to overcommit. Signature style: patient.",
+      "headline": "GRANDMA (1200 ELO) \u2014 PATIENT CONTENDER",
+      "provider": "local-deterministic",
+      "content_hash": "db1a3bf6956519a0",
+      "batch_provider_resolved": "local"
+    },
+    {
+      "fighter": "Nick",
+      "spirit_animal": "Wolf",
+      "style": "explorer",
+      "bio": "Nick channels the Wolf: High-tempo explorer probing angles with sudden lunges. Signature style: explorer.",
+      "headline": "NICK (1200 ELO) \u2014 EXPLORER CONTENDER",
+      "provider": "local-deterministic",
+      "content_hash": "8985be1f7e189129",
+      "batch_provider_resolved": "local"
+    },
+    {
+      "fighter": "Kim",
+      "spirit_animal": "Rhino",
+      "style": "rooted anchor",
+      "bio": "Kim channels the Rhino: Low-center-of-gravity anchor rooted to the clay. Signature style: rooted anchor.",
+      "headline": "KIM (1200 ELO) \u2014 ROOTED ANCHOR CONTENDER",
+      "provider": "local-deterministic",
+      "content_hash": "7fc1d9840c8d5f86",
+      "batch_provider_resolved": "local"
+    },
+    {
+      "fighter": "Porto",
+      "spirit_animal": "Bull",
+      "style": "home-mat specialist",
+      "bio": "Porto channels the Bull: Home-mat specialist driving foes relentlessly toward the tawara. Signature style: home-mat specialist.",
+      "headline": "PORTO (1200 ELO) \u2014 HOME-MAT SPECIALIST CONTENDER",
+      "provider": "local-deterministic",
+      "content_hash": "eb71495c162287e8",
+      "batch_provider_resolved": "local"
+    },
+    {
+      "fighter": "Josh",
+      "spirit_animal": "Fox",
+      "style": "opportunist",
+      "bio": "Josh channels the Fox: Opportunistic striker turning edge pressure into rapid reversals. Signature style: opportunist.",
+      "headline": "JOSH (1200 ELO) \u2014 OPPORTUNIST CONTENDER",
+      "provider": "local-deterministic",
+      "content_hash": "3d1899f33b2f9b38",
+      "batch_provider_resolved": "local"
+    },
+    {
+      "fighter": "Sokol",
+      "spirit_animal": "Falcon",
+      "style": "scrambler",
+      "bio": "Sokol channels the Falcon: Agile scrambler thriving in chaotic late-ring exchanges. Signature style: scrambler.",
+      "headline": "SOKOL (1200 ELO) \u2014 SCRAMBLER CONTENDER",
+      "provider": "local-deterministic",
+      "content_hash": "a5f41634ee1967e4",
+      "batch_provider_resolved": "local"
+    },
+    {
+      "fighter": "Dupee",
+      "spirit_animal": "Boar",
+      "style": "bulldozer",
+      "bio": "Dupee channels the Boar: Forward-charging bulldozer built to overwhelm tachiai clashes. Signature style: bulldozer.",
+      "headline": "DUPEE (1200 ELO) \u2014 BULLDOZER CONTENDER",
+      "provider": "local-deterministic",
+      "content_hash": "2dc7ed7a3335ba90",
+      "batch_provider_resolved": "local"
+    }
+  ]
+}

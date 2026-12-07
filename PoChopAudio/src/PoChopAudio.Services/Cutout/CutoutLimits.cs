@@ -31,6 +31,9 @@ public static class CutoutLimits
 /// <summary>Which background-removal engine to run.</summary>
 public enum CutoutEngine
 {
-    /// <summary>Microsoft.ML.OnnxRuntime + u2netp.onnx, runs in-process. The only engine.</summary>
+    /// <summary>Microsoft.ML.OnnxRuntime + u2netp.onnx, runs in-process.</summary>
     OnnxU2Net = 0,
+
+    /// <summary>Microsoft.ML.OnnxRuntime + birefnet_lite.onnx / modnet.onnx for finer portrait matting (item #17).</summary>
+    OnnxBiRefNet = 1,
 }

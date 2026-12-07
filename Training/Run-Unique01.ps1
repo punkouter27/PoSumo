@@ -1,7 +1,7 @@
-﻿<#
+<#
 .SYNOPSIS
-    Unique01 campaign: train all 16 fighters, each with its own recipe, for
-    $Minutes minutes each, $Concurrent at a time. Created 2026-11-10.
+    Unique01 campaign: train the active 8-fighter roster, each with its own recipe, for
+    $Minutes minutes each, $Concurrent at a time. Updated for Unity auto-detection and -UnifiedEnv.
 
 .DESCRIPTION
     Every fighter trains under its OWN behavior name and physique, in its donor's
@@ -26,7 +26,8 @@ param(
     [int]$BasePort = 5105,
     [int]$TensorBoardPort = 6006,
     [switch]$Rebuild,
-    [switch]$Resume
+    [switch]$Resume,
+    [switch]$UnifiedEnv
 )
 
 $ErrorActionPreference = 'Stop'
@@ -34,7 +35,9 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 Set-Location $repoRoot
 $learnExe = Join-Path $repoRoot 'Training/venv/Scripts/mlagents-learn.exe'
 $venvPython = Join-Path $repoRoot 'Training/venv/Scripts/python.exe'
-$unityExe = 'C:/Program Files/Unity/Hub/Editor/6000.6.0f1/Editor/Unity.exe'
+$versionFile = Join-Path $repoRoot 'ProjectSettings/ProjectVersion.txt'
+$unityVersion = (Select-String -Path $versionFile -Pattern '^m_EditorVersion:\s*(\S+)' | Select-Object -First 1).Matches[0].Groups[1].Value
+$unityExe = "C:/Program Files/Unity/Hub/Editor/$unityVersion/Editor/Unity.exe"
 $statusFile = Join-Path $repoRoot 'docs/20261110/unique01_status.json'
 
 $roster = Import-Csv (Join-Path $repoRoot 'Training/unique01_roster.csv')
@@ -54,22 +57,42 @@ Write-Host "Unique01: $($roster.Count) fighters, $Concurrent at a time, $Minutes
 Write-Host "  ESTIMATE ~$estimate min of training waves (+ ~$(4 * 3) min if the four envs must be built)."
 
 # --- 1. envs -------------------------------------------------------------------
-$donors = $roster.donor | Sort-Object -Unique
-foreach ($donor in $donors) {
-    $exe = Join-Path $repoRoot "Builds/${donor}Env/${donor}Env.exe"
-    if ((Test-Path $exe) -and -not $Rebuild) { Write-Host "  env ok   $donor"; continue }
-    $log = Join-Path $repoRoot "Logs/build_${donor}Env.log"
-    Write-Host "  building ${donor}Env (batch mode) ..."
-    $p = Start-Process -FilePath $unityExe -PassThru -Wait -NoNewWindow -ArgumentList @(
-        '-batchmode', '-quit', '-projectPath', "`"$repoRoot`"",
-        '-executeMethod', "PoSumo.EditorTools.BuildTrainingEnv.Build$donor",
-        '-logFile', "`"$log`"")
-    $result = Select-String -Path $log -Pattern 'BUILD RESULT:.*' | Select-Object -Last 1
-    if (-not (Test-Path $exe) -or ($result -and $result.Line -notmatch 'Succeeded')) {
-        throw "${donor}Env build failed (exit $($p.ExitCode)): $($result.Line) -- see $log"
+if ($UnifiedEnv) {
+    $exe = Join-Path $repoRoot 'Builds/PoSumoTrainEnv/PoSumoTrainEnv.exe'
+    if ((Test-Path $exe) -and -not $Rebuild) {
+        Write-Host '  env ok   PoSumoTrainEnv (unified)'
+    } else {
+        $log = Join-Path $repoRoot 'Logs/build_PoSumoTrainEnv.log'
+        Write-Host '  building PoSumoTrainEnv (unified batch mode) ...'
+        $p = Start-Process -FilePath $unityExe -PassThru -Wait -NoNewWindow -ArgumentList @(
+            '-batchmode', '-quit', '-projectPath', "`"$repoRoot`"",
+            '-executeMethod', 'PoSumo.EditorTools.BuildTrainingEnv.BuildUnified',
+            '-logFile', "`"$log`"")
+        $result = Select-String -Path $log -Pattern 'BUILD RESULT:.*' | Select-Object -Last 1
+        if (-not (Test-Path $exe) -or ($result -and $result.Line -notmatch 'Succeeded')) {
+            throw "PoSumoTrainEnv build failed (exit $($p.ExitCode)): $($result.Line) -- see $log"
+        }
+        (Get-Item $exe).LastWriteTime = Get-Date
+        Write-Host "  built    PoSumoTrainEnv -- $($result.Line)"
     }
-    (Get-Item $exe).LastWriteTime = Get-Date
-    Write-Host "  built    $donor -- $($result.Line)"
+} else {
+    $donors = $roster.donor | Sort-Object -Unique
+    foreach ($donor in $donors) {
+        $exe = Join-Path $repoRoot "Builds/${donor}Env/${donor}Env.exe"
+        if ((Test-Path $exe) -and -not $Rebuild) { Write-Host "  env ok   $donor"; continue }
+        $log = Join-Path $repoRoot "Logs/build_${donor}Env.log"
+        Write-Host "  building ${donor}Env (batch mode) ..."
+        $p = Start-Process -FilePath $unityExe -PassThru -Wait -NoNewWindow -ArgumentList @(
+            '-batchmode', '-quit', '-projectPath', "`"$repoRoot`"",
+            '-executeMethod', "PoSumo.EditorTools.BuildTrainingEnv.Build$donor",
+            '-logFile', "`"$log`"")
+        $result = Select-String -Path $log -Pattern 'BUILD RESULT:.*' | Select-Object -Last 1
+        if (-not (Test-Path $exe) -or ($result -and $result.Line -notmatch 'Succeeded')) {
+            throw "${donor}Env build failed (exit $($p.ExitCode)): $($result.Line) -- see $log"
+        }
+        (Get-Item $exe).LastWriteTime = Get-Date
+        Write-Host "  built    $donor -- $($result.Line)"
+    }
 }
 
 # --- 2. prune obsolete staging runs (no events, superseded by *_intent01) -----------
@@ -97,7 +120,8 @@ foreach ($row in $roster) {
     $dst = "Training/results/$($name.ToLowerInvariant())_uniqueinit/$name"
     New-Item -ItemType Directory -Force -Path $dst | Out-Null
     Copy-Item -LiteralPath $src -Destination "$dst/checkpoint.pt" -Force
-    & $venvPython scripts/preflight.py "Training/configs/${name}Unique01.yaml" --run-id $run --initialize-from "$($name.ToLowerInvariant())_uniqueinit" --env "Builds/${donor}Env/${donor}Env.exe"
+    $envPath = if ($UnifiedEnv) { 'Builds/PoSumoTrainEnv/PoSumoTrainEnv.exe' } else { "Builds/${donor}Env/${donor}Env.exe" }
+    & $venvPython scripts/preflight.py "Training/configs/${name}Unique01.yaml" --run-id $run --initialize-from "$($name.ToLowerInvariant())_uniqueinit" --env $envPath
     if ($LASTEXITCODE -ne 0) { throw "preflight failed for $name ($run)" }
 }
 
@@ -138,11 +162,12 @@ try {
             $name = $row.fighter; $donor = $row.donor
             $run = "$($name.ToLowerInvariant())_unique01"
             $initFlag = if ($Resume -and (Test-Path "Training/results/$run/$name/checkpoint.pt")) { '--resume' } else { "--initialize-from=$($name.ToLowerInvariant())_uniqueinit" }
+            $envPath = if ($UnifiedEnv) { 'Builds/PoSumoTrainEnv/PoSumoTrainEnv.exe' } else { "Builds/${donor}Env/${donor}Env.exe" }
             $learnArgs = @(
                 "Training/configs/${name}Unique01.yaml",
                 "--run-id=$run",
                 '--results-dir=Training/results',
-                "--env=Builds/${donor}Env/${donor}Env.exe",
+                "--env=$envPath",
                 "--num-envs=$NumEnvs",
                 "--base-port=$port",
                 '--no-graphics',

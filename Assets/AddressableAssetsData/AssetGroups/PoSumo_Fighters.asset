@@ -1,0 +1,263 @@
+%YAML 1.1
+%TAG !u! tag:unity3d.com,2011:
+--- !u!114 &11400000
+MonoBehaviour:
+  m_ObjectHideFlags: 0
+  m_CorrespondingSourceObject: {fileID: 0}
+  m_PrefabInstance: {fileID: 0}
+  m_PrefabAsset: {fileID: 0}
+  m_GameObject: {fileID: 0}
+  m_Enabled: 1
+  m_EditorHideFlags: 0
+  m_Script: {fileID: 11500000, guid: bbb281ee3bf0b054c82ac2347e9e782c, type: 3}
+  m_Name: PoSumo_Fighters
+  m_EditorClassIdentifier: Unity.Addressables.Editor::UnityEditor.AddressableAssets.Settings.AddressableAssetGroup
+  m_GroupName: PoSumo_Fighters
+  m_GUID: f31b809bafef5564cabb1d1976c66194
+  m_SerializeEntries:
+  - m_GUID: 0883d5668ae57ad489dc05fb877b2b94
+    m_Address: posumo/fighter/dupee/model
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-model
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 1f15b9a7469d7cc4daafd2020713ebc9
+    m_Address: posumo/fighter/nick/model
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-model
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 239f499b7abb2934f8d71d52682b5f23
+    m_Address: posumo/fighter/matt/model
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-model
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2a887a0e5b179034d86940c6f6d664ac
+    m_Address: posumo/face/sokol/neutral
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 2c4b665e0c7f0614d86e1df90b5cd5d4
+    m_Address: posumo/face/grandma/happy-1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 31c322f75ef68504a915f9dcd0580008
+    m_Address: posumo/face/matt/hurt-5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 33be24889c4118b4aa47503d0a7a1361
+    m_Address: posumo/face/grandma/happy-5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 350cc221bff24c446a6b4d724c64f647
+    m_Address: posumo/face/kim/happy-5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 44c612146d5bdcb4492e135c2bae31f2
+    m_Address: posumo/face/dupee/neutral
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 4f84ddaebd79e1e4bb3f45a7363b4909
+    m_Address: posumo/face/grandma/hurt-5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 55a41e7656276d04781bf515d49a137a
+    m_Address: posumo/face/matt/happy-5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 58dc5aac40d70374dba07fd184d5a2c3
+    m_Address: posumo/face/nick/happy-3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 5af41a8f063ed3a4b9f5a941e2062c35
+    m_Address: posumo/face/kim/hurt-3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 64327f7d8d0200b4c975494e075b3af7
+    m_Address: posumo/fighter/sokol/model
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-model
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 648b4830194982a4da4c6d9c48f026d3
+    m_Address: posumo/fighter/porto/model
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-model
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 64ba9f21b0c9d9d4a9e0112902c8966f
+    m_Address: posumo/face/kim/happy-1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 74735aee5cc00334aa622f9669abb48b
+    m_Address: posumo/face/grandma/hurt-3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 7c697ab9c86d0f3469db2a68a058ed5b
+    m_Address: posumo/face/nick/neutral
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 89ffaad7c239fbd4da463971ee668509
+    m_Address: posumo/face/nick/happy-5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8c9bb187d47d17a459f0ccf859cd7a84
+    m_Address: posumo/face/kim/happy-3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 8f76568562941a345ae69c088f1518bf
+    m_Address: posumo/fighter/grandma/model
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-model
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: 95006877e9fe8ff44b732eaf725260ae
+    m_Address: posumo/face/matt/neutral
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a15be71a7991d4642800dfa1f996ae81
+    m_Address: posumo/face/matt/hurt-3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a532b249aa460f84390223f874c2f7c4
+    m_Address: posumo/face/nick/hurt-1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: a80c4a73b681c6b4184bd03509d53e25
+    m_Address: posumo/face/matt/happy-1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: ad4822351bf368f43830f43a77c60961
+    m_Address: posumo/face/kim/hurt-1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: b5653f770d6db4140ab4ba01446ec2a7
+    m_Address: posumo/face/josh/neutral
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: bfc0449a5302a954d819f961969da94b
+    m_Address: posumo/face/porto/neutral
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c2def286bab3ab647a37d64cbda42f8b
+    m_Address: posumo/face/matt/hurt-1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c4a3af87f1f174d4681a751c8476ca0b
+    m_Address: posumo/face/nick/hurt-5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: c8f33e616b8c8154aa3b266b161e8412
+    m_Address: posumo/face/grandma/neutral
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: cfecc4400841c6744b99e6689bfbd840
+    m_Address: posumo/face/nick/hurt-3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d40789c9a1a3bdc4891f8fa0702ded5e
+    m_Address: posumo/fighter/kim/model
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-model
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: d94e953ab64ad254a82ea72f5f20885a
+    m_Address: posumo/face/kim/neutral
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: dc679e36f8e071e428b162a62ee16b10
+    m_Address: posumo/face/kim/hurt-5
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: dcdbc805895487545bac70ca06389666
+    m_Address: posumo/face/matt/happy-3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: dd8d781ff6abdac4cbdfbb283aed9b25
+    m_Address: posumo/face/grandma/hurt-1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e5bc330b7c71f5841917c356ebbf45e0
+    m_Address: posumo/face/nick/happy-1
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: e91f2fb3412cc7949b811026296eac02
+    m_Address: posumo/face/grandma/happy-3
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-face
+    FlaggedDuringContentUpdateRestriction: 0
+  - m_GUID: f112935f7ec726b43953237e28599bc9
+    m_Address: posumo/fighter/josh/model
+    m_ReadOnly: 0
+    m_SerializedLabels:
+    - fighter-model
+    FlaggedDuringContentUpdateRestriction: 0
+  m_ReadOnly: 0
+  m_Settings: {fileID: 11400000, guid: e8565d5e422477e438fc9f1c78936429, type: 2}
+  m_SchemaSet:
+    m_Schemas:
+    - {fileID: 11400000, guid: cf417f3752b415749a427a3fdb0a936d, type: 2}
+    - {fileID: 11400000, guid: 33bb73f0d71ef7446af905fd6b99fd26, type: 2}

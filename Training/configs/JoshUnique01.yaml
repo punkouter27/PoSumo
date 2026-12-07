@@ -39,7 +39,7 @@ behaviors:
     max_steps: 5000000   # never reached: the run is time-boxed to 5 minutes
     time_horizon: 1000
     summary_freq: 10000
-    threaded: false
+    threaded: true
     self_play:
       window: 10
       play_against_latest_model_ratio: 0.4

@@ -92,7 +92,13 @@ public partial class App : Application
 
         services.AddSingleton(new CutoutModelOptions(
             Path.Combine(AppContext.BaseDirectory, "Content", "Models", "u2netp.onnx")));
+        services.AddSingleton(new BiRefNetModelOptions(
+            Path.Combine(AppContext.BaseDirectory, "Content", "Models", "birefnet_lite.onnx")));
+        services.AddSingleton(new VadModelOptions(
+            Path.Combine(AppContext.BaseDirectory, "Content", "Models", "silero_vad.onnx")));
         services.AddSingleton<IBackgroundRemover, OnnxU2NetRemover>();
+        services.AddSingleton<IBackgroundRemover, OnnxBiRefNetRemover>();
+        services.AddSingleton<SileroVadDetector>();
         services.AddSingleton<EnginePicker>();
 
         // Face detection is a Windows API, so Services declares the interface and the app supplies
