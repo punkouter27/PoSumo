@@ -1685,6 +1685,9 @@ namespace PoSumo
             {
                 _resumeButton.style.display = offerResume ? DisplayStyle.Flex : DisplayStyle.None;
             }
+            // With three buttons in the row each is a third wide, and "START NEW" at FONT_TITLE ran edge to edge
+            // on a 960px-wide phone (Pixel 9 Pro, 2026-12-10). Match the ghost buttons' FONT_LEAD while RESUME shows.
+            _actionButton.style.fontSize = offerResume ? Systems_UiKit.FONT_LEAD : Systems_UiKit.FONT_TITLE;
             RefreshSpotlight();
 
             // The promotion banner and the career view both move after every bout,
