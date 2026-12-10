@@ -214,6 +214,12 @@ def main() -> int:
                 continue
             missing.setdefault(guid, []).append(rel)
 
+    # Without Library/PackageCache (a fresh CI checkout: Unity never ran) every URP/registry-package GUID is
+    # unresolvable, so the GUID gate would only report false alarms. Report them, but gate only where the cache exists.
+    package_cache = os.path.isdir(os.path.join(REPO, "Library", "PackageCache"))
+    if not package_cache and missing:
+        print(f"note: Library/PackageCache absent; {len(missing)} unresolved GUIDs not gated (package GUIDs need it)")
+
     static_findings = audit_runtime_statics(args.verbose)
     event_findings = audit_event_pairing()
 
@@ -262,7 +268,7 @@ def main() -> int:
         if not (null_scripts or missing or static_findings or event_findings):
             print("\nall clear: references resolve, no broken scripts, static state resets, event subscriptions pair")
 
-    gated = bool(null_scripts or missing or static_findings or (args.strict and event_findings))
+    gated = bool(null_scripts or (missing and package_cache) or static_findings or (args.strict and event_findings))
     return 1 if gated else 0
 
 
