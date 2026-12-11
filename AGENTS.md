@@ -13,6 +13,7 @@ PoSumo is a Unity 6000.6.9f1 2D side-view active-ragdoll sumo game driven by Uni
 - **Git hygiene:** Work on `master` only; never push without explicit request; do not commit accidental Unity `ProjectSettings.asset` churn.
 - **Concurrency:** Run only one Unity instance per project at a time (close the editor before batch tests or `scripts/publish_webgl.ps1`). Never edit during active training.
 - **WebGL & `/diag`:** Build locally via `pwsh -File scripts/publish_webgl.ps1 -NoPublish`; `scripts/webgl_diag.py` generates `/diag` (`System status`).
+- **Agent rules:** Only run tests related to recently changed functionality — never run ALL tests. Always ask 3 follow-up questions on the work just done. Any answer over 100 words must include a simple TL;DR of 20 words or less.
 
 ## Quick Verification
 ```powershell
