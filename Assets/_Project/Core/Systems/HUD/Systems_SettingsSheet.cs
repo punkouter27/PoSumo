@@ -192,7 +192,6 @@ namespace PoSumo
             AddLevelRow(body, "MASTER", () => Systems_AudioMix.Master, value => Systems_AudioMix.Master = value);
             AddLevelRow(body, "EFFECTS", () => Systems_AudioMix.Sfx, value => Systems_AudioMix.Sfx = value);
             AddLevelRow(body, "CROWD", () => Systems_AudioMix.Crowd, value => Systems_AudioMix.Crowd = value);
-            AddLevelRow(body, "MUSIC", () => Systems_AudioMix.Music, value => Systems_AudioMix.Music = value);
             AddLevelRow(body, "VOICES", () => Systems_AudioMix.Voice, value => Systems_AudioMix.Voice = value);
         }
 

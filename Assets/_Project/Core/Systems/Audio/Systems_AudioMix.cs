@@ -35,7 +35,7 @@ namespace PoSumo
         private const float DEFAULT_MASTER = 1f;
         private const float DEFAULT_SFX = 1f;
         private const float DEFAULT_CROWD = 0.9f;
-        private const float DEFAULT_MUSIC = 0.7f;
+        private const float DEFAULT_MUSIC = 0f;
         private const float DEFAULT_VOICE = 1f;
 
         private static float _master = DEFAULT_MASTER;
@@ -69,8 +69,8 @@ namespace PoSumo
 
         public static float Music
         {
-            get => _music;
-            set => Set(ref _music, value, nameof(Music));
+            get => 0f;
+            set { _music = 0f; }
         }
 
         public static float Voice
@@ -85,8 +85,8 @@ namespace PoSumo
         /// Final multiplier for anything on the crowd bus.
         public static float CrowdLevel => _master * _crowd;
 
-        /// Final multiplier for the music stems.
-        public static float MusicLevel => _master * _music;
+        /// Final multiplier for the music stems (permanently 0 — background music removed).
+        public static float MusicLevel => 0f;
 
         /// Final multiplier for a spoken fighter line.
         public static float VoiceLevel => _master * _voice;
@@ -97,7 +97,7 @@ namespace PoSumo
             _master = PlayerPrefs.GetFloat(PREF_PREFIX + nameof(Master), DEFAULT_MASTER);
             _sfx = PlayerPrefs.GetFloat(PREF_PREFIX + nameof(Sfx), DEFAULT_SFX);
             _crowd = PlayerPrefs.GetFloat(PREF_PREFIX + nameof(Crowd), DEFAULT_CROWD);
-            _music = PlayerPrefs.GetFloat(PREF_PREFIX + nameof(Music), DEFAULT_MUSIC);
+            _music = 0f;
             _voice = PlayerPrefs.GetFloat(PREF_PREFIX + nameof(Voice), DEFAULT_VOICE);
             Changed = null;   // subscribers from the previous Play session are dead
         }
