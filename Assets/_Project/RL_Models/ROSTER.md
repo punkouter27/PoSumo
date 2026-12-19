@@ -1,6 +1,8 @@
 # PoSumo Fighter Roster (8 trained fighters)
 
 > **Update 2026-12-07 (8-fighter roster trim).** Consolidated from 16 down to the **best 8 RL-trained fighters** matching the 8-slot tournament bracket (`Systems_TournamentState.SEED_COUNT = 8`, 0 BYEs): the 4 flagship fighters with 7-mood HD face art and recorded voice banks (**Matt**, **Grandma**, **Nick**, **Kim**) plus the top 4 Unique01 fighters ranked by face texture sharpness and training/bracket performance (**Porto**, **Josh**, **Sokol**, **Dupee**). Removed `Alan`, `Baily`, `Brendan`, `Decoy`, `Manzi`, `Maya`, `Tong`, `Velez`.
+>
+> **Pending Training (2026-12-19):** All 8 shipped `.onnx` brains below remain active (`53/55` obs, `14` actions). Next-gen clever-AI brains (`75` obs / `17` actions / LSTM + Curiosity) still need full training (`Grandma` pilot checkpointed at `799,930` steps; remaining 7 fighters + 3 exploiters queued) — see `docs/project-notes.md` and `Training/Run-NextGen.ps1`.
 
 | # | Fighter | Behavior | Folder | Brain | Face Art & Highlights |
 |---|---|---|---|---|---|

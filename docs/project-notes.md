@@ -28,6 +28,12 @@
 - **Diag page:** `scripts/webgl.json` defines service checks (`index.html`, `X-Commit`); `scripts/webgl_diag.py` auto-discovers every `Build/*` bundle file and WebGL2 live.
 - **Training preflight:** `scripts/rl_preflight_gate.py` builds on `scripts/preflight.py` (single gate entrypoint).
 
+## Pending Training — Next-Gen Clever AI (2026-12-19)
+- **Status:** **Needs training** — all 8 shipped `.onnx` brains (`2026-12-07`, 53/55 obs, 14 actions) are still live and untouched; the 20 opt-in next-gen clever-AI upgrades (`75` obs / `17` actions / LSTM `128` + Curiosity + reversal/rim-reversal/leverage/kimarite shaping) are wired and tested (`CleverAiUpgradesTests` 5/5 passed).
+- **Completed pilot:** `Grandma` (`grandma_nextgen01`) ran 25 min (`840k` TensorBoard steps, `799,930` checkpointed steps, `~572 steps/s`, ELO `1397.4` / peak `1434.5`, foot slip `-15.6%`, high-freq buzz `-10.5%`), resumable from `Training/results/grandma_nextgen01/Grandma/checkpoint.pt`.
+- **Remaining queue:** resume `Grandma` (`799k -> 2.5M`) + cold-train `Matt`, `Nick`, `Kim`, `Porto`, `Josh`, `Sokol`, `Dupee` and 3 exploiters (`Exploiter_LungeSpammer`, `Exploiter_AnkleDiver`, `Exploiter_EdgeCamper`) under `Training/configs/nextgen/`. Estimated time at `~572 steps/s`: ~5 h for all 8 (2 parallel waves) or ~6.5-7 h including the 3 exploiters.
+- **Launch command (Unity Editor closed):** `powershell -ExecutionPolicy Bypass -File Training/Run-NextGen.ps1 -IncludeExploiters -Minutes 75 -Resume` (uses `Builds/PoSumoTrainEnv/PoSumoTrainEnv.exe`; safe by default — pass `-Deploy` and flip the opt-in next-gen flags on `*_Character.asset` only after evaluating checkpoints).
+
 ## Standing Working Agreements
 - Work on `master` only; never push without explicit `git sync`.
 - Close the Unity Editor before batch tests or `scripts/publish_webgl.ps1`.
