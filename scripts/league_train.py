@@ -114,10 +114,7 @@ def build_league_plan(
 
 def format_launch_command(plan: LeagueBoutPlan, run_id: str, env_path: str = "Builds/UnifiedEnv/PoSumoEnv.exe") -> str:
     env_arg_str = " ".join(plan.env_args)
-    return (
-        f"mlagents-learn {plan.config_path} --run-id={run_id} "
-        f"--env={env_path} --env-args {env_arg_str} --num-envs=2"
-    )
+    return f"mlagents-learn {plan.config_path} --run-id={run_id} --env={env_path} --env-args {env_arg_str} --num-envs=2"
 
 
 def default_standings() -> list[FighterStanding]:
