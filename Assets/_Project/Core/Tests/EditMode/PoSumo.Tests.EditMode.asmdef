@@ -3,6 +3,7 @@
     "rootNamespace": "PoSumo.Tests",
     "references": [
         "PoSumo.Runtime",
+        "Unity.ML-Agents",
         "Unity.InferenceEngine",
         "Unity.Mathematics",
         "UnityEngine.TestRunner",
