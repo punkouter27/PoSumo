@@ -113,7 +113,7 @@ namespace PoSumo
             // so a return that lands inside that window carried ~0.25x speed into
             // SCN_TOURNAMENT. The other exit from a decided bout (the CONTINUE
             // button's ContinueToBracket) clears it; this one did not.
-            Time.timeScale = 1f;
+            Systems_TimeScaleArbiter.ClearAll();
             SceneManager.LoadScene(bracketScene);
         }
     }

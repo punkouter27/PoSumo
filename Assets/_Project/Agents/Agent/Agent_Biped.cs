@@ -44,6 +44,15 @@ namespace PoSumo
         public bool intentObservations = false;
         [Tooltip("Adds 2 observations, appended LAST (after intent): centre of mass and capture point, each relative to the middle of the feet. Changes the vector length — only with a retrain. Forced on in a training env by -posumoBalanceObs.")]
         public bool balanceObservations = false;
+        [Header("Next-gen opt-in brain features (off for shipped brains)")]
+        public bool beltGripObservations = false;
+        public bool opponentLimbObservations = false;
+        public bool opponentMetaObservations = false;
+        public bool opponentBalanceObservations = false;
+        public bool tendencyObservations = false;
+        public bool beltGripActions = false;
+        public bool variableLunge = false;
+        [Range(1, 8)] public int numStackedVectorObservations = 1;
         [Tooltip("ML-Agents DecisionRequester period. Legacy brains trained at 5; the extended Matt brain at 3.")]
         public int decisionPeriod = 5;
 
@@ -157,12 +166,12 @@ namespace PoSumo
         /// Seconds before the same fighter can lunge again.
         private const float LUNGE_COOLDOWN = 3f;
         private float _nextLungeTime;
-        /// For Systems_ActionLog: the last lunge intent the policy sent, and how many
+        /// For Systems_BinaryActionLogger / diagnostics: the last lunge intent the policy sent, and how many
         /// lunges this fighter has actually thrown since the scene loaded.
         [System.NonSerialized] public float LastLungeIntent;
         [System.NonSerialized] public int LungesThrown;
         /// The body part that most recently went from nothing-down to something-down.
-        /// Set by Sensor_BodyPartContact; read by Systems_ActionLog to describe a fall.
+        /// Set by Sensor_BodyPartContact; read by diagnostics/loggers to describe a fall.
         [System.NonSerialized] public string FirstDownPart;
 
         /// Last motor commands as sent to the joints (for HUD display).
@@ -170,6 +179,8 @@ namespace PoSumo
 
         private Agent_BipedBody _b;
         private Agent_BipedBody _opponentBody;
+        private Systems_KinematicsRingMemory _ringMemory;
+        private float _lastPushAdvantage = 0.5f;
         /// Resolved once — the ragdoll is built in Awake and never gains or loses a
         /// part, so re-fetching this every episode only allocated a fresh array.
         private Sensor_BodyPartContact[] _contactSensors;
@@ -210,12 +221,27 @@ namespace PoSumo
                 staminaObservation = character.staminaObservation;
                 intentObservations = character.intentObservations;
                 balanceObservations = character.balanceObservations;
+                beltGripObservations = character.beltGripObservations;
+                opponentLimbObservations = character.opponentLimbObservations;
+                opponentMetaObservations = character.opponentMetaObservations;
+                opponentBalanceObservations = character.opponentBalanceObservations;
+                tendencyObservations = character.tendencyObservations;
+                beltGripActions = character.beltGripActions;
+                variableLunge = character.variableLunge;
+                numStackedVectorObservations = Mathf.Clamp(character.numStackedVectorObservations, 1, 8);
                 decisionPeriod = character.decisionPeriod;
                 if (inferenceModel == null) inferenceModel = character.inferenceModel;
             }
 
-            // Training env asked for the wider vector (see Systems_TrainingFlags).
+            // Training env asked for wider next-gen vectors/actions (see Systems_TrainingFlags).
             if (Systems_TrainingFlags.ForceBalanceObservations) balanceObservations = true;
+            if (Systems_TrainingFlags.ForceBeltGripObservations) beltGripObservations = true;
+            if (Systems_TrainingFlags.ForceOpponentLimbObservations) opponentLimbObservations = true;
+            if (Systems_TrainingFlags.ForceOpponentMetaObservations) opponentMetaObservations = true;
+            if (Systems_TrainingFlags.ForceOpponentBalanceObservations) opponentBalanceObservations = true;
+            if (Systems_TrainingFlags.ForceTendencyObservations) tendencyObservations = true;
+            if (Systems_TrainingFlags.ForceBeltGripActions) beltGripActions = true;
+            if (Systems_TrainingFlags.ForceVariableLunge) variableLunge = true;
 
             // Both are configured unconditionally, including when `character` is
             // null: Configure no-ops on null and leaves the provider on the
@@ -231,8 +257,8 @@ namespace PoSumo
             int vectorSize = ResolvedObservationCount;
             bp.BrainParameters.VectorObservationSize = vectorSize;
             AssertVectorSizeMatchesBehavior(vectorSize);
-            bp.BrainParameters.NumStackedVectorObservations = 1;
-            bp.BrainParameters.ActionSpec = ActionSpec.MakeContinuous(ActionCount);
+            bp.BrainParameters.NumStackedVectorObservations = Mathf.Clamp(numStackedVectorObservations, 1, 8);
+            bp.BrainParameters.ActionSpec = ActionSpec.MakeContinuous(ResolvedActionCount);
 
             if (inferenceModel != null)
             {
@@ -257,7 +283,13 @@ namespace PoSumo
         public int ResolvedObservationCount =>
             ObservationCount + (contactObservations ? 4 : 0) + (staminaObservation ? 1 : 0)
             + (extendedObservations ? 3 : 0) + (intentObservations ? 2 : 0)
-            + (balanceObservations ? 2 : 0);
+            + (balanceObservations ? 2 : 0) + (beltGripObservations ? 2 : 0)
+            + (opponentLimbObservations ? 9 : 0) + (opponentMetaObservations ? 3 : 0)
+            + (opponentBalanceObservations ? 2 : 0) + (tendencyObservations ? 4 : 0);
+
+        /// The action length this fighter's flags actually consume (14 for all shipped brains).
+        public int ResolvedActionCount =>
+            ActionCount + (beltGripActions ? 2 : 0) + (variableLunge ? 1 : 0);
 
         /// First observation size seen for each behavior name this session, and the
         /// GameObject that established it.
@@ -447,6 +479,7 @@ namespace PoSumo
                 }
             }
             _pendingImpact = 0f;
+            _lastPushAdvantage = 0.5f;
             _lastTorsoY = _b.Torso.position.y;
             _cadence.Reset();
             for (int actionIndex = 0; actionIndex < MotorCount; actionIndex++)
@@ -616,7 +649,7 @@ namespace PoSumo
         // (60 ms each at decision period 3) and feed the policy that stale vector.
         // Same width, same order: only WHEN a value arrives changes, so it can be
         // turned on and off on one brain freely.
-        private const int OBS_CAPACITY = 64;
+        private const int OBS_CAPACITY = 96;
         private const int OBS_DELAY_RING = 3;
         private readonly float[] _obsNow = new float[OBS_CAPACITY];
         private readonly float[][] _obsRing =
@@ -674,9 +707,8 @@ namespace PoSumo
                 string key = behaviorName ?? string.Empty;
                 if (!_rangeWarnedByBehavior.TryGetValue(key, out _rangeWarned))
                 {
-                    // Sized to the widest vector this class can build (51) with
-                    // room to spare, so a future block cannot index past it.
-                    _rangeWarned = new bool[64];
+                    // Sized to hold the widest next-gen vector (75 slots) with room to spare.
+                    _rangeWarned = new bool[OBS_CAPACITY];
                     _rangeWarnedByBehavior[key] = _rangeWarned;
                 }
             }
@@ -899,7 +931,111 @@ namespace PoSumo
                 Observe(sensor, San(BalanceOffset(true)));
             }
 
+            if (beltGripObservations)                                             // +2
+            {
+                Observe(sensor, _b.IsHoldingBeltNear ? 1f : 0f);
+                Observe(sensor, _b.IsHoldingBeltFar ? 1f : 0f);
+            }
+
+            if (opponentLimbObservations)                                         // +9
+            {
+                if (fighting)
+                {
+                    if (_opponentBody == null) _opponentBody = opponent.GetComponent<Agent_BipedBody>();
+                    if (_opponentBody != null)
+                    {
+                        ObserveRelativeLimb(sensor, _opponentBody.ForearmNear, tp);
+                        ObserveRelativeLimb(sensor, _opponentBody.ForearmFar, tp);
+                        ObserveRelativeLimb(sensor, _opponentBody.FootNear, tp);
+                        ObserveRelativeLimb(sensor, _opponentBody.FootFar, tp);
+                        Observe(sensor, San(opponent.KneeBendFactor()));
+                    }
+                    else
+                    {
+                        for (int k = 0; k < 9; k++) Observe(sensor, 0f);
+                    }
+                }
+                else
+                {
+                    for (int k = 0; k < 9; k++) Observe(sensor, 0f);
+                }
+            }
+
+            if (opponentMetaObservations)                                         // +3
+            {
+                if (fighting)
+                {
+                    if (_opponentBody == null) _opponentBody = opponent.GetComponent<Agent_BipedBody>();
+                    float oppStamina = _opponentBody != null ? _opponentBody.Stamina : 1f;
+                    float selfMass = character != null ? Mathf.Max(0.25f, character.massScale) : 1f;
+                    float oppMass = opponent.character != null ? Mathf.Max(0.25f, opponent.character.massScale) : 1f;
+                    float selfTorque = character != null ? Mathf.Max(0.25f, character.torqueScale) : 1f;
+                    float oppTorque = opponent.character != null ? Mathf.Max(0.25f, opponent.character.torqueScale) : 1f;
+                    Observe(sensor, San(oppStamina));
+                    Observe(sensor, San(Mathf.Clamp((oppMass / selfMass) - 1f, -1f, 1f)));
+                    Observe(sensor, San(Mathf.Clamp((oppTorque / selfTorque) - 1f, -1f, 1f)));
+                }
+                else
+                {
+                    Observe(sensor, 1f);
+                    Observe(sensor, 0f);
+                    Observe(sensor, 0f);
+                }
+            }
+
+            if (opponentBalanceObservations)                                      // +2
+            {
+                if (fighting)
+                {
+                    Observe(sensor, San(opponent.BalanceOffset(false)));
+                    Observe(sensor, San(opponent.BalanceOffset(true)));
+                }
+                else
+                {
+                    Observe(sensor, 0f);
+                    Observe(sensor, 0f);
+                }
+            }
+
+            if (tendencyObservations)                                             // +4
+            {
+                if (_ringMemory == null) _ringMemory = FindAnyObjectByType<Systems_KinematicsRingMemory>();
+                if (_ringMemory != null)
+                {
+                    _ringMemory.GetOpponentTendencyVector(
+                        teamId == 0 ? 0 : 1,
+                        out float oppLungeNorm,
+                        out float oppPushBias,
+                        out float peakImpactNorm,
+                        out float prevRoundOppLungeNorm);
+                    Observe(sensor, San(oppLungeNorm));
+                    Observe(sensor, San(oppPushBias * Fs));
+                    Observe(sensor, San(peakImpactNorm));
+                    Observe(sensor, San(prevRoundOppLungeNorm));
+                }
+                else
+                {
+                    Observe(sensor, 0f);
+                    Observe(sensor, 0f);
+                    Observe(sensor, 0f);
+                    Observe(sensor, 0f);
+                }
+            }
+
             EmitObservations(sensor);
+        }
+
+        private void ObserveRelativeLimb(VectorSensor sensor, Rigidbody2D part, Vector2 selfTorsoPos)
+        {
+            if (part == null)
+            {
+                Observe(sensor, 0f);
+                Observe(sensor, 0f);
+                return;
+            }
+            Vector2 rel = part.position - selfTorsoPos;
+            Observe(sensor, San(rel.x * Fs / 2.5f));
+            Observe(sensor, San(rel.y / 2.5f));
         }
 
         /// CoM (or capture point) relative to the middle of the feet, facing-local,
@@ -1007,13 +1143,29 @@ namespace PoSumo
             // opponent, available in a bout when at least one foot is planted and
             // the cooldown has run out. It is a gamble under touchDownLoses: miss,
             // or fall with him, and the lunger is the one on the clay.
+            int extraActionIdx = LUNGE_ACTION + 1;
+            if (beltGripActions && a.Length >= extraActionIdx + 2)
+            {
+                bool holdNear = a[extraActionIdx] > -0.25f;
+                bool holdFar = a[extraActionIdx + 1] > -0.25f;
+                _b.SetBeltGripIntent(holdNear, holdFar, 0.35f);
+                extraActionIdx += 2;
+            }
+            float lungeLift = 0.2f;
+            if (variableLunge && a.Length > extraActionIdx)
+            {
+                lungeLift = Mathf.Lerp(0.05f, 0.45f, (Mathf.Clamp(a[extraActionIdx], -1f, 1f) + 1f) * 0.5f);
+            }
             if (mode == Mode.Sumo && opponent != null && !suppressEpisodeControl
                 && a[LUNGE_ACTION] > LUNGE_THRESHOLD && Time.fixedTime >= _nextLungeTime
                 && !IsDown && (_b.FootDownNear || _b.FootDownFar))
             {
+                float speedScale = variableLunge
+                    ? Mathf.Lerp(0.55f, 1.0f, Mathf.InverseLerp(LUNGE_THRESHOLD, 1f, Mathf.Clamp(a[LUNGE_ACTION], -1f, 1f)))
+                    : 1f;
                 _nextLungeTime = Time.fixedTime + LUNGE_COOLDOWN;
                 LungesThrown++;
-                _b.Launch(Mathf.Sign(opponent.TorsoX - TorsoX), LUNGE_SPEED);
+                _b.Launch(Mathf.Sign(opponent.TorsoX - TorsoX), LUNGE_SPEED * speedScale, lungeLift);
                 Systems_Log.Info($"[DIVE] {name} lunges at {opponent.name}");
             }
 
@@ -1037,17 +1189,31 @@ namespace PoSumo
             // opponent to the right (toward +1) it sits at centre - R, so the gap is
             // R + (x - centre); mirrored by `toward` for the other side.
             float edgeBehind = float.MaxValue;
+            float oppY = 0f, oppVelX = 0f, oppUpright = 1f, pushAdvDelta = 0f;
+            bool oppIsDown = false;
             if (hasOpponent)
             {
                 float toward = Mathf.Sign(opponent.TorsoX - Torso.position.x);
                 edgeBehind = San(ringHalfWidth + (Torso.position.x - arenaCenterX) * toward);
+                oppY = San(opponent.Torso.position.y);
+                oppVelX = San(opponent.Torso.linearVelocity.x);
+                oppIsDown = opponent.IsDown;
+                if (_opponentBody == null) _opponentBody = opponent.GetComponent<Agent_BipedBody>();
+                if (_opponentBody != null && _opponentBody.Chest != null)
+                {
+                    oppUpright = Mathf.Clamp01(Vector2.Dot(_opponentBody.Chest.transform.up, Vector2.up));
+                }
+                var esc = Systems_TacticalPlanner.ComputeRingEscape(Torso.position.x, opponent.TorsoX, arenaCenterX, ringHalfWidth);
+                pushAdvDelta = esc.PushAdvantage01 - _lastPushAdvantage;
+                _lastPushAdvantage = esc.PushAdvantage01;
             }
 
             var ctx = new Reward_Context(
                 Fs, arenaGroundY, Torso.position, Torso.linearVelocity, _lastTorsoY,
                 upright, KneeBendFactor(), energy, effort, jerk, _pendingImpact,
                 IsDown, hasOpponent, hasOpponent ? opponent.TorsoX : 0f, edgeBehind,
-                jerk2, slip, JointTorque2(), JointVelocity2(), actionRate2);
+                jerk2, slip, JointTorque2(), JointVelocity2(), actionRate2,
+                oppY, oppVelX, oppUpright, oppIsDown, pushAdvDelta);
 
             if (mode == Mode.Walk && _gettingUp)
             {
@@ -1168,6 +1334,12 @@ namespace PoSumo
                 ep.GetWithDefault("joint_torque_penalty", _sumoObjective.SheetJointTorquePenalty),
                 ep.GetWithDefault("joint_velocity_penalty", _sumoObjective.SheetJointVelocityPenalty),
                 ep.GetWithDefault("action_rate_penalty", _sumoObjective.SheetActionRatePenalty));
+            _sumoObjective.OverrideCleverRewards(
+                ep.GetWithDefault("reversal_reward", _sumoObjective.SheetReversalReward),
+                ep.GetWithDefault("rim_reversal_reward", _sumoObjective.SheetRimReversalReward),
+                ep.GetWithDefault("leverage_reward", _sumoObjective.SheetLeverageReward));
+            _sumoObjective.OverrideEdgeBrace(
+                ep.GetWithDefault("edge_brace_reward", _sumoObjective.SheetEdgeBraceReward));
             _walkObjective.OverrideSmoothness(
                 ep.GetWithDefault("walk_slip_penalty", _walkObjective.SheetSlipPenalty),
                 ep.GetWithDefault("walk_jerk2_penalty", _walkObjective.SheetJerk2Penalty));

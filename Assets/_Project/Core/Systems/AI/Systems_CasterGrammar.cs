@@ -5,6 +5,7 @@ namespace PoSumo
 {
     /// #4 Zero-Cost Deterministic Play-by-Play Caster & Kimarite Grammar.
     ///
+    /// Planned-feature module (currently test-only; live caster is <see cref="Systems_Caster"/>).
     /// Replaces runtime LLM commentary APIs ($0/mo cloud cost, 0 ms network latency)
     /// with a structured deterministic rule grammar driven by live sumo kinematics
     /// and match telemetry. Produces crisp broadcast lines (<6 words) and authentic

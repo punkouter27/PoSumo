@@ -147,32 +147,37 @@ namespace PoSumo
             // Both AFTER the rig: lanterns hang around a built arena, and PostFx
             // reads ArenaLighting.Instance.PostProfile, which its Awake builds.
             SpawnCompanion<Systems_ArenaLanterns>(enableLighting && enableLanterns, "ArenaLanterns");
+            // Optional GPU/shader passes are gated by the single RenderQualityTier preset
+            // (Auto preserves each individual toggle; Low/Medium shed heavy passes cleanly).
+            bool allowHeavyGpu = renderQuality == Systems_GameTuning.RenderQualityTier.Auto
+                              || renderQuality == Systems_GameTuning.RenderQualityTier.High;
+            bool allowMediumFx = renderQuality != Systems_GameTuning.RenderQualityTier.Low;
+
             // Between the rig and PostFx: it edits the profile the rig just built,
             // and PostFx reads its aberration BASELINE on wake. Disables itself on
             // mobile, so Android is untouched.
-            SpawnCompanion<Systems_DesktopFx>(enableLighting && enableDesktopFx, "DesktopFx");
-            SpawnCompanion<Systems_PostFx>(enableLighting && enablePostFx, "PostFx");
+            SpawnCompanion<Systems_DesktopFx>(enableLighting && enableDesktopFx && allowMediumFx, "DesktopFx");
+            SpawnCompanion<Systems_PostFx>(enableLighting && enablePostFx && allowMediumFx, "PostFx");
             SpawnCompanion<Systems_CareerRecorder>(recordCareerStats, "CareerRecorder");
             SpawnCompanion<Systems_ArenaAtmosphere>(enableAtmosphere, "Atmosphere");
-            SpawnCompanion<Systems_MusicDirector>(enableMusic, "Music");
 
             // ---- Extended Plugins & Features (items #1-#19, all brain-safe) ----
-            SpawnCompanion<Systems_RadianceCascades2D>(enableLighting && enableRadianceCascades, "RadianceCascades2D");
-            SpawnCompanion<Systems_ArenaMegaLights>(enableLighting && enableMegaLights, "ArenaMegaLights");
+            SpawnCompanion<Systems_RadianceCascades2D>(enableLighting && enableRadianceCascades && allowHeavyGpu, "RadianceCascades2D");
+            SpawnCompanion<Systems_ArenaMegaLights>(enableLighting && enableMegaLights && allowHeavyGpu, "ArenaMegaLights");
             SpawnCompanion<Systems_BroadcastDirector>(enableBroadcastDirector, "BroadcastDirector");
             if (enableSkinnedBody && FindAnyObjectByType<Systems_SkinnedBodyVisual>() == null)
             {
                 SpawnSkinnedBody(wrestlerA);
                 SpawnSkinnedBody(wrestlerB);
             }
-            SpawnCompanion<Systems_ArenaVfx>(enableImpactFx && enableArenaVfx, "ArenaVfx");
-            SpawnCompanion<Systems_GpuArenaFields>(enableClayWear && enableGpuArenaFields, "GpuArenaFields");
-            if (enableSoftBody && FindAnyObjectByType<Systems_SoftBodyDeformer>() == null)
+            SpawnCompanion<Systems_ArenaVfx>(enableImpactFx && enableArenaVfx && allowMediumFx, "ArenaVfx");
+            SpawnCompanion<Systems_GpuArenaFields>(enableClayWear && enableGpuArenaFields && allowMediumFx, "GpuArenaFields");
+            if (enableSoftBody && allowHeavyGpu && FindAnyObjectByType<Systems_SoftBodyDeformer>() == null)
             {
                 SpawnSoftBody(wrestlerA);
                 SpawnSoftBody(wrestlerB);
             }
-            SpawnCompanion<Systems_ClothSim2D>(enableClothSim, "ClothSim2D");
+            SpawnCompanion<Systems_ClothSim2D>(enableClothSim && allowMediumFx, "ClothSim2D");
             SpawnCompanion<Systems_ReplayRecorder>(enableReplayRecorder, "ReplayRecorder");
             SpawnCompanion<Systems_BiomechXRay>(enableBiomechXRay && developmentBuild, "BiomechXRay");
             SpawnCompanion<Systems_GranularAudioEngine>(enableAudio && enableGranularAudio, "GranularAudioEngine");
@@ -187,7 +192,7 @@ namespace PoSumo
             // ---- UI/UX, Shader/VFX & Procedural/Animal Audio Polish (20 items, brain-safe) ----
             SpawnCompanion<Systems_ResponsiveHudPolish>(enableScreenChrome, "ResponsiveHudPolish");
             SpawnCompanion<Systems_HudDockControls>(enableScreenChrome, "HudDockControls");
-            SpawnCompanion<Systems_VolumetricSmoke>(enableLighting && enableAtmosphere, "VolumetricSmoke");
+            SpawnCompanion<Systems_VolumetricSmoke>(enableLighting && enableAtmosphere && allowHeavyGpu, "VolumetricSmoke");
             SpawnCompanion<Systems_AnimalVoiceSynth>(enableAudio && enableVoice, "AnimalVoiceSynth");
             SpawnCompanion<Systems_ReactiveFoleyAudio>(enableAudio && enableFootScrape, "ReactiveFoleyAudio");
             SpawnCompanion<Systems_TensionAudioRig>(enableAudio, "TensionAudioRig");
@@ -274,7 +279,7 @@ namespace PoSumo
                 // settings, help and diagnostics behind one door instead of
                 // separate screens. Added here rather than in BuildPauseUi because
                 // the panel does not exist until this spawn pass runs.
-                _settings.AddDisplayAction("FIGHTER DEBUG (TAB KEY)", "OPEN", debug.Toggle);
+                _settings.AddDisplayAction("FIGHTER DEBUG (F3 KEY)", "OPEN", debug.Toggle);
             }
 
             // The engine overlay exists only in the Editor and development builds

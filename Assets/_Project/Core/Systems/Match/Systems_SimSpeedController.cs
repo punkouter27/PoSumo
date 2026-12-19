@@ -42,7 +42,7 @@ namespace PoSumo
 
         private void OnDisable()
         {
-            Time.timeScale = 1f;
+            Systems_TimeScaleArbiter.Clear(Systems_TimeScaleArbiter.Layer.SimSpeed);
             Time.fixedDeltaTime = _previousFixedDt;
         }
 
@@ -72,7 +72,7 @@ namespace PoSumo
             ActivePreset = preset;
             float scale = ScaleForPreset(preset);
             Time.fixedDeltaTime = CANONICAL_FIXED_DT;
-            Time.timeScale = scale;
+            Systems_TimeScaleArbiter.Set(Systems_TimeScaleArbiter.Layer.SimSpeed, scale);
             // Allow enough physics sub-steps per rendered frame at 4x/16x without spiral of death.
             Time.maximumDeltaTime = Mathf.Max(0.1f, CANONICAL_FIXED_DT * Mathf.Ceil(scale) * 2f);
             SpeedChanged?.Invoke(preset, scale);

@@ -40,6 +40,12 @@ namespace PoSumo
         private float _rEdgeBrace = 0f;
         private float _pSlip = 0f, _pJerk2 = 0f;
         private float _pJointTorque = 0f, _pJointVelocity = 0f, _pActionRate = 0f;
+        private float _rReversal = 0f, _rRimReversal = 0f, _rLeverage = 0f;
+
+        /// Rim window for territorial reversal shaping (matches PolicyDirector.EDGE_ENTER_METRES).
+        private const float RIM_REVERSAL_RANGE = 0.85f;
+        /// Maximum vertical height advantage (m) that saturates the leverage reward.
+        private const float LEVERAGE_SPAN = 0.25f;
 
         /// Edge-brace window: within this many metres of the rim behind, metres.
         /// Checked against the quantity's range — it runs 2.275 -> 0 on every bout
@@ -68,7 +74,7 @@ namespace PoSumo
             _pEffort = character.effortPenalty;
             _rStance = character.stanceReward;
             _rDrive = character.driveReward;
-            _rEdgeBrace = character.edgeBraceReward;
+            _rEdgeBrace = SheetEdgeBraceReward = character.edgeBraceReward;
             _bendFloor = character.straightLegEarnFraction;
             _pSlip = character.slipPenalty;
             _pJerk2 = character.jerk2Penalty;
@@ -77,6 +83,36 @@ namespace PoSumo
             _pJointTorque = SheetJointTorquePenalty = character.jointTorquePenalty;
             _pJointVelocity = SheetJointVelocityPenalty = character.jointVelocityPenalty;
             _pActionRate = SheetActionRatePenalty = character.actionRatePenalty;
+            _rReversal = SheetReversalReward = character.reversalReward;
+            _rRimReversal = SheetRimReversalReward = character.rimReversalReward;
+            _rLeverage = SheetLeverageReward = character.leverageReward;
+        }
+
+        /// Training-run overrides for the three next-gen cleverness rewards.
+        public void OverrideCleverRewards(float reversal, float rimReversal, float leverage)
+        {
+            _rReversal = reversal;
+            _rRimReversal = rimReversal;
+            _rLeverage = leverage;
+        }
+
+        public float SheetReversalReward { get; private set; }
+        public float SheetRimReversalReward { get; private set; }
+        public float SheetLeverageReward { get; private set; }
+        public float SheetEdgeBraceReward { get; private set; }
+
+        public void OverrideEdgeBrace(float edgeBrace)
+        {
+            _rEdgeBrace = edgeBrace;
+        }
+
+        /// Pure terminal bonus evaluator for winning via a fighter's signature kimarite.
+        public static float ComputeKimariteBonus(string signatureName, Systems_Kimarite.Result result, float bonus)
+        {
+            if (bonus <= 0f || !result.IsTechnique || string.IsNullOrWhiteSpace(signatureName)) return 0f;
+            return string.Equals(signatureName.Trim(), result.Name, System.StringComparison.OrdinalIgnoreCase)
+                ? bonus
+                : 0f;
         }
 
         /// Training-run overrides for the three Po Game Standard penalties, read per
@@ -313,7 +349,59 @@ namespace PoSumo
             total += velocityCost;
             total += actionRateCost;
 
+            // NEXT-GEN CLEVERNESS SHAPING (appended last; 0 on every shipped sheet).
+            if (_rReversal > 0f)
+            {
+                total += ReversalFactor(in ctx) * _rReversal;
+            }
+            if (_rRimReversal > 0f)
+            {
+                total += RimReversalFactor(in ctx) * _rRimReversal;
+            }
+            if (_rLeverage > 0f)
+            {
+                total += LeverageFactor(body, in ctx) * _rLeverage;
+            }
+
             return total;
+        }
+
+        /// 0..1: rewards redirecting an opponent's forward momentum past or down while
+        /// remaining upright inside wrestling range (hatakikomi / hikiotoshi intuition).
+        public static float ReversalFactor(in Reward_Context ctx)
+        {
+            if (!ctx.HasOpponent || ctx.IsDown || ctx.Upright < ON_FEET_UPRIGHT) return 0f;
+            float gap = Mathf.Abs(ctx.OpponentX - ctx.TorsoPosition.x);
+            if (gap > ENGAGE_RANGE * 2f) return 0f;
+
+            // Opponent moving toward us (positive) while losing posture (low uprightness or down).
+            float towardSelf = Mathf.Sign(ctx.TorsoPosition.x - ctx.OpponentX);
+            float oppChargeIn = Mathf.Clamp01(Reward_Context.San(ctx.OpponentVelX) * towardSelf / 2.5f);
+            float oppVulnerability = ctx.OpponentIsDown ? 1f : Mathf.Clamp01(1f - Reward_Context.San(ctx.OpponentUpright));
+            float selfControl = Mathf.Clamp01((ctx.Upright - ON_FEET_UPRIGHT) / (1f - ON_FEET_UPRIGHT));
+            return selfControl * Mathf.Clamp01(oppVulnerability * (0.4f + 0.6f * oppChargeIn));
+        }
+
+        /// 0..1: rewards flipping territorial push advantage while pinned near the tawara rim.
+        public static float RimReversalFactor(in Reward_Context ctx)
+        {
+            if (!ctx.HasOpponent || ctx.IsDown || ctx.EdgeBehind >= RIM_REVERSAL_RANGE) return 0f;
+            float delta = Reward_Context.San(ctx.PushAdvantageDelta);
+            if (delta <= 0f) return 0f;
+            float nearRim = Mathf.Clamp01(1f - Mathf.Max(0f, ctx.EdgeBehind) / RIM_REVERSAL_RANGE);
+            return nearRim * Mathf.Clamp01(delta * 20f);
+        }
+
+        /// 0..1: rewards staying lower than the opponent inside clinch range with both feet planted.
+        public static float LeverageFactor(Agent_BipedBody body, in Reward_Context ctx)
+        {
+            if (!ctx.HasOpponent || ctx.IsDown || ctx.Upright < ON_FEET_UPRIGHT) return 0f;
+            if (body != null && (!body.FootDownNear || !body.FootDownFar)) return 0f;
+            float gap = Mathf.Abs(ctx.OpponentX - ctx.TorsoPosition.x);
+            if (gap >= ENGAGE_RANGE) return 0f;
+            float heightAdv = Reward_Context.San(ctx.OpponentY) - Reward_Context.San(ctx.TorsoPosition.y);
+            if (heightAdv <= 0f) return 0f;
+            return Mathf.Clamp01(heightAdv / LEVERAGE_SPAN);
         }
 
         /// 0..1: how well this fighter is holding his ground at the rim while being

@@ -8,6 +8,9 @@ namespace PoSumo
     /// Burst-compiled SIMD job kernels (item #7) accelerating modal impact synthesis,
     /// granular noise-grain mixing, and per-part kinetic-energy biomechanics reductions
     /// using `Unity.Burst`, `Unity.Collections`, and `Unity.Mathematics`.
+    /// <summary>
+    /// Planned-feature module (currently test-only; live audio runs in <see cref="Systems_MatchAudio"/> / <see cref="Systems_GranularAudioEngine"/>).
+    /// </summary>
     public static class Systems_BurstAudioJobs
     {
         [BurstCompile]

@@ -129,7 +129,7 @@ namespace PoSumo
         // no tuning asset is assigned.
         private bool enablePresentation = true, enableAudio = true, enableFaceMood = true;
         private bool enableVoice = true, enableLighting = true, enableImpactFx = true;
-        private bool enableAtmosphere = true, enableMusic = true;
+        private bool enableAtmosphere = true;
         private bool enableBodyDamage = true;
         private bool enableStrikeImpulse = true;
         private bool enableKimarite = true;
@@ -157,6 +157,7 @@ namespace PoSumo
         private bool enableArenaMutators = true;
         private bool enableBiometrics = false;
         private bool enableActionLog = true;
+        private Systems_GameTuning.RenderQualityTier renderQuality = Systems_GameTuning.RenderQualityTier.Auto;
         private bool enablePostFx = true;
         private bool enableLanterns = true;
         private bool enableHitSmear = true;
@@ -493,7 +494,6 @@ namespace PoSumo
                 enableLighting = tuning.enableLighting;
                 enableImpactFx = tuning.enableImpactFx;
                 enableAtmosphere = tuning.enableAtmosphere;
-                enableMusic = tuning.enableMusic;
                 enableBodyDamage = tuning.enableBodyDamage;
                 enableStrikeImpulse = tuning.enableStrikeImpulse;
                 enableKimarite = tuning.enableKimarite;
@@ -517,6 +517,7 @@ namespace PoSumo
                 enableArenaMutators = tuning.enableArenaMutators;
                 enableBiometrics = tuning.enableBiometrics;
                 enableActionLog = tuning.enableActionLog;
+                renderQuality = tuning.renderQuality;
                 enablePostFx = tuning.enablePostFx;
                 enableLanterns = tuning.enableLanterns;
                 enableHitSmear = tuning.enableHitSmear;
@@ -636,7 +637,7 @@ namespace PoSumo
                 StartCountdown();
                 // Round 1 of a countdown-only opening raises RoundStarted like
                 // any other round. It did not, so the opening round got no salt
-                // throw and Systems_MusicDirector never went live for it — and
+                // throw — and
                 // Systems_MatchAudio compensated by firing its own taiko from
                 // Start, which then double-hit on the walk-in path that DOES
                 // raise the event. Deferred rather than raised here: the
@@ -1340,10 +1341,10 @@ namespace PoSumo
             if (!PauseAllowedFor(_phase)) return;    // that phase owns the screen
             _paused = !_paused;
             if (_paused) _hud.ShowModal(_pauseCard); else _hud.HideModal();
-            // Restore to 1 rather than to the pre-pause value: presentation slow-mo
-            // ends on a realtime timer that keeps running while paused, so the saved
-            // value would be stale.
-            Time.timeScale = _paused ? 0f : 1f;
+            // Pause claims its own layer in Systems_TimeScaleArbiter, so resuming
+            // restores whatever underlying speed (or slow-mo) is actually active.
+            if (_paused) Systems_TimeScaleArbiter.Set(Systems_TimeScaleArbiter.Layer.Pause, 0f);
+            else Systems_TimeScaleArbiter.Clear(Systems_TimeScaleArbiter.Layer.Pause);
         }
 
         /// Phases that refuse pause, as data rather than a scattered `if`.
@@ -1382,13 +1383,13 @@ namespace PoSumo
         /// The winner is already recorded by this point — see the CONTINUE button.
         private void ContinueToBracket()
         {
-            Time.timeScale = 1f;
+            Systems_TimeScaleArbiter.ClearAll();
             UnityEngine.SceneManagement.SceneManager.LoadScene("SCN_TOURNAMENT");
         }
 
         private void QuitToBracket()
         {
-            Time.timeScale = 1f;
+            Systems_TimeScaleArbiter.ClearAll();
             // Abandoning a bracket match leaves the tournament stopped rather than
             // half-played, so the bracket screen offers a clean restart instead of
             // auto-launching the match that was just walked out of.

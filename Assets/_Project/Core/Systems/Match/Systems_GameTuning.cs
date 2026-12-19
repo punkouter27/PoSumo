@@ -198,8 +198,6 @@ namespace PoSumo
         public bool enableFighterOutline = true;
         [Tooltip("Backdrop parallax, haze tinting, crowd sway, light shafts.")]
         public bool enableAtmosphere = true;
-        [Tooltip("Adaptive layered score.")]
-        public bool enableMusic = false;
         [Tooltip("Bruise decals where a fighter is hit, plus the bloody head KO. Presentation only — no referee reads it.")]
         public bool enableBodyDamage = true;
         [Tooltip("Punches and kicks drive the man they land on backwards, and a good one launches him. GAME-ONLY: the training referee has no equivalent, so no brain has fought against it. Turning this on changes who wins rounds — a launched fighter can be knocked clean off the mat.")]
@@ -262,8 +260,21 @@ namespace PoSumo
         public bool enableArenaMutators = true;
         [Tooltip("Biometrics card in the dock: a 27-second stamina history per fighter plus peak impact delivered and the crowd-adrenaline peak, drawn PerfHud-style as fixed ring bars written only when a value moves. Read-only with respect to the fight.")]
         public bool enableBiometrics = true;
-        [Tooltip("Record every fighter's actions and state to CSV (Systems_ActionLog): Logs/ActionLogs in the Editor, persistentDataPath/ActionLogs on a device. Read-only w.r.t. the fight. About 25 MB per hour of live fighting; the newest 20 sessions are kept.")]
+        [Tooltip("Record every fighter's actions and state via Systems_BinaryActionLogger (zero-GC POSB format). Read-only w.r.t. the fight.")]
         public bool enableActionLog = true;
+
+        /// <summary>Single coarse visual quality preset gating optional GPU/shader passes on top of the base lighting rig.</summary>
+        public enum RenderQualityTier
+        {
+            Auto = 0,   // Honours individual toggles (default; keeps existing desktop/mobile behaviour).
+            Low = 1,    // Minimal WebGL/phone budget: disables GI cascades, clustered lights, GPU fields, volumetric smoke, softbody, cloth & desktop FX.
+            Medium = 2, // Balanced: keeps lighting, outlines, and post-FX; disables GI cascades, clustered lights, volumetric smoke & softbody.
+            High = 3,   // Full desktop fidelity (all enabled toggles active).
+        }
+
+        [Header("Render quality preset")]
+        [Tooltip("One-knob preset for optional rendering passes. Auto honours the individual toggles below.")]
+        public RenderQualityTier renderQuality = RenderQualityTier.Auto;
 
         [Header("Plugins & Extended Features (Brain-Safe)")]
         [Tooltip("2D Radiance Cascades GI bounce lighting (Lumen Lite, item #1). Presentation only.")]

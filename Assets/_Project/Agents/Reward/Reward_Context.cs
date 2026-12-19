@@ -63,6 +63,14 @@ namespace PoSumo
         /// Mean over the motors of the squared action change, (a_t - a_{t-1})^2.
         public readonly float ActionRate2;
 
+        // Next-gen cleverness context fields (default 0/false so older call sites remain unchanged).
+        public readonly float OpponentY;
+        public readonly float OpponentVelX;
+        public readonly float OpponentUpright;
+        public readonly bool OpponentIsDown;
+        /// Positive delta in territorial push advantage this step (from Systems_TacticalPlanner.ComputeRingEscape).
+        public readonly float PushAdvantageDelta;
+
         public Reward_Context(float facingSign, float arenaGroundY, Vector2 torsoPosition,
                               Vector2 torsoVelocity, float lastTorsoY, float upright,
                               float kneeBend, float energy, float effort, float jerk,
@@ -70,7 +78,10 @@ namespace PoSumo
                               float opponentX, float edgeBehind = float.MaxValue,
                               float jerk2 = 0f, float slip = 0f,
                               float jointTorque2 = 0f, float jointVelocity2 = 0f,
-                              float actionRate2 = 0f)
+                              float actionRate2 = 0f,
+                              float opponentY = 0f, float opponentVelX = 0f,
+                              float opponentUpright = 1f, bool opponentIsDown = false,
+                              float pushAdvantageDelta = 0f)
         {
             JointTorque2 = jointTorque2;
             JointVelocity2 = jointVelocity2;
@@ -92,6 +103,11 @@ namespace PoSumo
             IsDown = isDown;
             HasOpponent = hasOpponent;
             OpponentX = opponentX;
+            OpponentY = opponentY;
+            OpponentVelX = opponentVelX;
+            OpponentUpright = opponentUpright;
+            OpponentIsDown = opponentIsDown;
+            PushAdvantageDelta = pushAdvantageDelta;
         }
 
         /// NaN/Inf guard. Duplicated from `Agent_Biped.San` rather than shared,

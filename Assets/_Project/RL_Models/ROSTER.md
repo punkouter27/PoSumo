@@ -31,9 +31,7 @@ README "Voices". A fighter with no celebrate face art shows its Happy art.)* `Sy
 - Trained four: real face photos at Happy 1/3/5 and Hurt 1/3/5 (the old Happy 1-3 / Sad 1-3);
   real voice lines as variant 1 of Happy / Hurt (was Sad) / Insult at every level. Angry is
   fully procedural.
-- Placeholders: one FAKE right-facing profile Neutral each (cut from a front photo by
-  `scripts/make_placeholder_faces.py` — a true side view needs a generative model), every
-  expression and every voice line procedural.
+- Placeholders: removed in the 2026-12-07 8-fighter trim (the 4 Unique01 fighters `Porto`, `Josh`, `Sokol`, `Dupee` each have their own trained `.onnx` brain).
 
 ## Clothing (visual only)
 
@@ -75,7 +73,6 @@ the authority — this table said "teal" for Kim while her asset has been purple
 5. Deploy with a `PoSumo/Deploy <Name> Brain` entry, then add the character to
    `Systems_TournamentBracket._roster` in `SCN_TOURNAMENT`.
 
-The **45**-observation / 13-action contract must stay identical across all
-fighters so any pair can share an arena. That is 42 base plus the 3 added by
-`extendedObservations`, which every shipped fighter has on;
-`Agent_Biped.ObservationCount` is the authority, not this line.
+The **53/55**-observation / 14-action contract must stay identical across all
+fighters so any pair can share an arena.
+`Agent_Biped.ObservationCount` and `Agent_Biped.ActionCount` are the authority, not prose.

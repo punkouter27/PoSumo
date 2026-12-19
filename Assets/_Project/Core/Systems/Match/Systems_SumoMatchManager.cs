@@ -122,6 +122,10 @@ namespace PoSumo
         public float shoveImpulse = 0f;
         [Tooltip("0 = always full stable platform, 1 = full width/friction randomization.")]
         public float platformDifficulty = 1f;
+        [Tooltip("Probability (0..1) of shifting both fighters near a tawara rim at round start to train edge defense and reversals (#18).")]
+        public float edgeStartChance = 0f;
+        [Tooltip("Minimum starting stamina (0..1) randomized per round to train late-bout fatigue composure (#18). 1 = always fresh.")]
+        public float staminaStartMin = 1f;
 
         [Tooltip("Seconds into the round before the mat starts closing in. 0 disables the shrink. Copied from GameTuning.shrinkStartSeconds in Start, then overridable per round by the `shrink_start` environment parameter (see the *Rebuild02 configs).\n\nDeliberately late: the opening exchange should be fought on a full mat, and starting the squeeze at t=0 would make every round a scramble for the middle.")]
         public float shrinkStartSeconds = 8f;
@@ -413,7 +417,31 @@ namespace PoSumo
             RecordRoundStats(decided: true);
             // For the graduation gate: only a WIN is a successful sumo episode.
             winner.NoteEpisodeOutcome(true);
-            winner.AddReward(1f);
+            float bonus = 0f;
+            if (winner.character != null && winner.character.signatureKimariteBonus > 0f && !string.IsNullOrWhiteSpace(winner.character.signatureKimarite))
+            {
+                Agent_BipedBody winBody = winner == wrestlerA ? _bodyA : _bodyB;
+                float winnerHeight = winBody != null && winBody.Torso != null ? winBody.Torso.position.y - transform.position.y : 0.9f;
+                float loserEdgeDist = Mathf.Abs(loser.TorsoX - transform.position.x);
+                float towardLoser = Mathf.Sign(loser.TorsoX - winner.TorsoX);
+                bool loserFellInward = loser.Torso != null && (loser.Torso.linearVelocity.x * towardLoser) < -0.25f;
+                var outcome = loser.IsDown
+                    ? Systems_GameMatchManager.RoundOutcome.Knockdown
+                    : Systems_GameMatchManager.RoundOutcome.RingOut;
+                var input = new Systems_Kimarite.Input(
+                    outcome,
+                    loserEdgeDist,
+                    Mathf.Max(0.5f, _appliedHalf),
+                    loser.IsDown,
+                    secondsSinceContact: 0.1f,
+                    lastContactWasArms: false,
+                    lastContactSpeed: loser.Torso != null ? Mathf.Abs(loser.Torso.linearVelocity.x) : 0f,
+                    winnerTorsoHeight: winnerHeight,
+                    loserFellInward: loserFellInward);
+                Systems_Kimarite.Result kim = Systems_Kimarite.Classify(in input);
+                bonus = Reward_SumoObjective.ComputeKimariteBonus(winner.character.signatureKimarite, kim, winner.character.signatureKimariteBonus);
+            }
+            winner.AddReward(1f + bonus);
             loser.AddReward(-1f);
             winner.EndEpisode();
             loser.EndEpisode();
@@ -457,13 +485,22 @@ namespace PoSumo
                 // compares against it every step, and a schedule that moved under
                 // a round in progress would jump the mat.
                 shrinkStartSeconds = ep.GetWithDefault("shrink_start", shrinkStartSeconds);
+                edgeStartChance = Mathf.Clamp01(ep.GetWithDefault("edge_start_chance", edgeStartChance));
+                staminaStartMin = Mathf.Clamp01(ep.GetWithDefault("stamina_start_min", staminaStartMin));
             }
 
             float cx = transform.position.x;
+            float offset = 0f;
+            if (edgeStartChance > 0f && Random.value < edgeStartChance)
+            {
+                float sign = Random.value < 0.5f ? -1f : 1f;
+                float safeShift = Mathf.Max(0f, Mathf.Max(0.5f, _startHalf) - spawnGapHalf - 0.35f);
+                offset = sign * safeShift;
+            }
             if (wrestlerA != null)
-                wrestlerA.transform.position = new Vector3(cx - spawnGapHalf, 0f, 0f);
+                wrestlerA.transform.position = new Vector3(cx + offset - spawnGapHalf, 0f, 0f);
             if (wrestlerB != null)
-                wrestlerB.transform.position = new Vector3(cx + spawnGapHalf, 0f, 0f);
+                wrestlerB.transform.position = new Vector3(cx + offset + spawnGapHalf, 0f, 0f);
 
             float d = Mathf.Clamp01(platformDifficulty);
             if (randomizeRounds && d > 0f)
@@ -489,6 +526,14 @@ namespace PoSumo
             // randomisation above is invisible to them and `platform_difficulty`
             // teaches nothing. See PublishRingHalfWidth.
             PublishRingHalfWidth(_startHalf);
+
+            // Optional late-bout fatigue curriculum (#18). Default 1.0 leaves both fresh.
+            if (staminaStartMin < 0.999f)
+            {
+                float startStamina = Random.Range(staminaStartMin, 1f);
+                if (_bodyA != null) _bodyA.SetStartingStamina(startStamina);
+                if (_bodyB != null) _bodyB.SetStartingStamina(startStamina);
+            }
         }
     }
 }

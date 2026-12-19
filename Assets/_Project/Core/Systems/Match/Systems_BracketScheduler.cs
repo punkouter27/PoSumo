@@ -8,6 +8,9 @@ namespace PoSumo
     /// Supports Single-Elimination, Double-Elimination (upper + lower + grand final),
     /// and Free-For-All (multi-entrant scored heats) with deterministic Elo seeding and
     /// automatic BYE walkover resolution. Pure C# — zero Unity scene/audio dependency.
+    /// <summary>
+    /// Planned-feature module (currently test-only; live bracket uses <see cref="Systems_TournamentState"/>).
+    /// </summary>
     public sealed class Systems_BracketScheduler
     {
         public enum Format

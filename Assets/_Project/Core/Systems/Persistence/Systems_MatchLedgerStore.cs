@@ -7,7 +7,7 @@ using UnityEngine;
 namespace PoSumo
 {
     /// Structured, versioned JSON persistence for match history, per-agent statistics, and
-    /// base-1200 / K=32 Elo ratings (Sections 5.2.1 & 5.2.2).
+    /// base-1000 / K=32 Elo ratings (unified with <see cref="Systems_TournamentElo"/>).
     ///
     /// Guarantees durability via atomic write-and-swap (`.tmp` -> backup rotation `.bak.1..3` ->
     /// swap) and automatic backup fallback recovery if the primary file is missing or corrupted.
@@ -92,7 +92,7 @@ namespace PoSumo
             }
         }
 
-        /// Records a match into `doc`, updating wins/losses/streaks/deltas and base-1200 K=32 Elo.
+        /// Records a match into `doc`, updating wins/losses/streaks/deltas and base-1000 K=32 Elo.
         public static MatchHistoryEntry RecordMatch(
             LedgerDocument doc,
             string matchId,
@@ -261,15 +261,8 @@ namespace PoSumo
 
                 if (parsed.schema_version < CURRENT_SCHEMA_VERSION)
                 {
-                    // v1 -> v2 migration: lift legacy base-1000 ratings up by +200 into base-1200 space
-                    // if schema_version was 1 and ensure schema_version is explicitly stamped.
-                    if (parsed.schema_version == 1)
-                    {
-                        for (int i = 0; i < parsed.agents.Count; i++)
-                        {
-                            parsed.agents[i].elo = Systems_EloCalculator.SanitizeRating(parsed.agents[i].elo + 200.0);
-                        }
-                    }
+                    // v1 -> v2 migration: stamp schema_version explicitly (base remains 1000 across
+                    // all PoSumo Elo stores, unified with Systems_TournamentElo).
                     parsed.schema_version = CURRENT_SCHEMA_VERSION;
                     migrated = true;
                 }

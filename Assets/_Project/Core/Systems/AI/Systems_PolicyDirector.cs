@@ -99,6 +99,14 @@ namespace PoSumo
 
         private const float TICK_INTERVAL = 0.10f; // 10 Hz
 
+        [Header("Optional Phase-Specialist Models (non-blending whole-policy hand-over, #8)")]
+        [Tooltip("When false or when a phase slot is unassigned, this component stays strictly read-only telemetry.")]
+        public bool enableSpecialistHandover = false;
+        public Unity.InferenceEngine.ModelAsset tachiaiModel;
+        public Unity.InferenceEngine.ModelAsset fightModel;
+        public Unity.InferenceEngine.ModelAsset edgeDefenseModel;
+        public Unity.InferenceEngine.ModelAsset recoveryModel;
+
         private Systems_GameMatchManager _manager;
         private Agent_BipedBody _bodyA;
         private Agent_BipedBody _bodyB;
@@ -110,10 +118,26 @@ namespace PoSumo
         public float DwellA { get; private set; }
         public float DwellB { get; private set; }
         public int TransitionCount { get; private set; }
+        public int SpecialistSwapCount { get; private set; }
 
         public event Action<int, PolicyPhase, PolicyPhase> PhaseChanged;
 
         public static int RuleCount => s_rules.Length;
+
+        /// Returns the optional specialist model assigned for `phase`, or null if none.
+        public Unity.InferenceEngine.ModelAsset GetSpecialistModel(PolicyPhase phase)
+        {
+            switch (phase)
+            {
+                case PolicyPhase.Tachiai: return tachiaiModel;
+                case PolicyPhase.Fight: return fightModel;
+                case PolicyPhase.EdgeDefense: return edgeDefenseModel;
+                case PolicyPhase.Recovery: return recoveryModel;
+                default: return null;
+            }
+        }
+
+        public bool HasSpecialistFor(PolicyPhase phase) => GetSpecialistModel(phase) != null;
 
         /// Pure, deterministic, zero-allocation phase hand-over evaluator.
         public static PolicyPhase EvaluatePhase(PolicyPhase current, in PolicyTelemetry t, float elapsedInPhase)
@@ -279,6 +303,15 @@ namespace PoSumo
                     DwellB = 0f;
                 }
                 TransitionCount++;
+                if (enableSpecialistHandover)
+                {
+                    var specialist = GetSpecialistModel(next);
+                    if (specialist != null)
+                    {
+                        fighter.HotSwapPolicy(specialist);
+                        SpecialistSwapCount++;
+                    }
+                }
                 PhaseChanged?.Invoke(slot, current, next);
             }
         }

@@ -27,7 +27,6 @@ namespace PoSumo
         private int _fighters;
         private int _decisionPeriod;
         private float _realElapsed;
-        private float _savedTimeScale;
         private float _savedMaximumDeltaTime;
 
         /// The last result in words; empty before the first run.
@@ -75,12 +74,11 @@ namespace PoSumo
             _ticks = 0;
             _realElapsed = 0f;
             _startSteps = Academy.IsInitialized ? Academy.Instance.TotalStepCount : 0;
-            _savedTimeScale = Time.timeScale;
             _savedMaximumDeltaTime = Time.maximumDeltaTime;
             // One frame may carry up to a second of simulation, so the count is bounded
             // by this device's CPU rather than by Unity's catch-up cap.
             Time.maximumDeltaTime = 1f;
-            Time.timeScale = _settings.benchmarkTimeScale;
+            Systems_TimeScaleArbiter.Set(Systems_TimeScaleArbiter.Layer.Benchmark, _settings.benchmarkTimeScale);
             Result = "Benchmark running...";
             return true;
         }
@@ -115,7 +113,7 @@ namespace PoSumo
                 return;
             }
             _running = false;
-            Time.timeScale = _savedTimeScale;
+            Systems_TimeScaleArbiter.Clear(Systems_TimeScaleArbiter.Layer.Benchmark);
             Time.maximumDeltaTime = _savedMaximumDeltaTime;
             if (!report)
             {

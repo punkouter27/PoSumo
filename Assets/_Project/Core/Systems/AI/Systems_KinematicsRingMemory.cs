@@ -65,6 +65,32 @@ namespace PoSumo
             public List<MatchupTendencyEntry> entries = new List<MatchupTendencyEntry>();
         }
 
+        public readonly struct RoundContext
+        {
+            public readonly int RoundIndex;
+            public readonly int PrevWinnerSlot;
+            public readonly float PrevLungeRateA;
+            public readonly float PrevLungeRateB;
+            public readonly float PrevPushBiasA;
+            public readonly string PrevKimariteName;
+
+            public RoundContext(
+                int roundIndex,
+                int prevWinnerSlot,
+                float prevLungeRateA,
+                float prevLungeRateB,
+                float prevPushBiasA,
+                string prevKimariteName)
+            {
+                RoundIndex = roundIndex;
+                PrevWinnerSlot = prevWinnerSlot;
+                PrevLungeRateA = prevLungeRateA;
+                PrevLungeRateB = prevLungeRateB;
+                PrevPushBiasA = prevPushBiasA;
+                PrevKimariteName = prevKimariteName ?? string.Empty;
+            }
+        }
+
         private readonly KinematicsFrame[] _ring = new KinematicsFrame[RING_CAPACITY];
         private int _head;
         private int _count;
@@ -74,8 +100,36 @@ namespace PoSumo
         private Agent_BipedBody _bodyB;
         private float _pendingImpact;
 
+        /// Compact multi-round rivalry memory carried across rounds in a match (#9).
+        public RoundContext LastRoundContext { get; private set; }
+
         public int FrameCount => _count;
         public int Capacity => RING_CAPACITY;
+
+        /// Snapshots the completed round's tendencies so the next round's policy can anticipate patterns.
+        public void RecordRoundCompleted(int roundIndex, int winnerSlot, string kimariteName)
+        {
+            float lungeA = RecentLungeRatePerSec(0);
+            float lungeB = RecentLungeRatePerSec(1);
+            float pushBiasA = Mathf.Clamp(AverageVelocityX(0) / 3f, -1f, 1f);
+            LastRoundContext = new RoundContext(roundIndex, winnerSlot, lungeA, lungeB, pushBiasA, kimariteName);
+        }
+
+        /// Zero-GC 4-float opponent tendency vector normalized to roughly [-1, 1] for opt-in policy conditioning (#7/#9).
+        public void GetOpponentTendencyVector(
+            int selfSlot,
+            out float oppLungeRateNorm,
+            out float oppPushBias,
+            out float peakImpactNorm,
+            out float prevRoundOppLungeNorm)
+        {
+            int oppSlot = selfSlot == 0 ? 1 : 0;
+            oppLungeRateNorm = Mathf.Clamp01(RecentLungeRatePerSec(oppSlot) / 4f);
+            oppPushBias = Mathf.Clamp(AverageVelocityX(oppSlot) / 3f, -1f, 1f);
+            peakImpactNorm = Mathf.Clamp01(PeakImpactImpulse() / 10f);
+            float prevRate = oppSlot == 0 ? LastRoundContext.PrevLungeRateA : LastRoundContext.PrevLungeRateB;
+            prevRoundOppLungeNorm = Mathf.Clamp01(prevRate / 4f);
+        }
 
         /// Appends a frame into the fixed circular buffer with zero heap allocations.
         public void PushFrame(in KinematicsFrame frame)

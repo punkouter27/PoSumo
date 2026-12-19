@@ -9,6 +9,9 @@ namespace PoSumo
     /// Populates from validated fighter manifests, renders distinct accessible empty-slot states
     /// (`Unassigned`, `Locked`, `Loading`), and displays live metadata (Elo badge, archetype,
     /// status, and load-validation state) inside fixed-size responsive cards.
+    /// <summary>
+    /// Planned-feature module (currently test-only; live grid is built by <see cref="Systems_TournamentBracket"/>).
+    /// </summary>
     public sealed class Systems_DynamicRosterGrid
     {
         public enum SlotState

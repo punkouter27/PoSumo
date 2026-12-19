@@ -67,6 +67,24 @@ namespace PoSumo
         public bool intentObservations = false;
         [Tooltip("Adds 2 observations, appended LAST (after intent): the body's centre of mass and its capture point (Hof's extrapolated CoM), each relative to the middle of the two feet, facing-mirrored, in metres / 0.5. Changes the vector length (53 -> 55) — must match the model. A placeholder must carry its donor's value. Training envs can force it on with -posumoBalanceObs (Systems_TrainingFlags), so the sheet stays off until the retrained brain is deployed.")]
         public bool balanceObservations = false;
+        [Header("Next-gen opt-in brain features (off for shipped 53/55-obs, 14-action brains)")]
+        [Tooltip("Adds 2 observations: near/far hand actively holding the opponent's belt.")]
+        public bool beltGripObservations = false;
+        [Tooltip("Adds 9 observations: opponent near/far hands & feet relative to self torso + opponent knee bend.")]
+        public bool opponentLimbObservations = false;
+        [Tooltip("Adds 3 observations: opponent stamina + relative mass scale + relative torque scale.")]
+        public bool opponentMetaObservations = false;
+        [Tooltip("Adds 2 observations: opponent CoM & capture-point offset relative to opponent feet.")]
+        public bool opponentBalanceObservations = false;
+        [Tooltip("Adds 4 observations: opponent recent lunge rate, push bias, peak impact norm, and previous-round lunge rate from Systems_KinematicsRingMemory.")]
+        public bool tendencyObservations = false;
+        [Tooltip("Adds 2 continuous actions: intentional belt-grip hold/release for near and far hands.")]
+        public bool beltGripActions = false;
+        [Tooltip("Adds 1 continuous action (lunge lift angle) and allows variable lunge speed + no-commit feints.")]
+        public bool variableLunge = false;
+        [Range(1, 8)]
+        [Tooltip("Stacked observation history length (1 for shipped brains; 3-4 for next-gen non-LSTM temporal context).")]
+        public int numStackedVectorObservations = 1;
         [Tooltip("Trained model for inference playback.")]
         public Unity.InferenceEngine.ModelAsset inferenceModel;
 
@@ -109,6 +127,17 @@ namespace PoSumo
         [Range(0f, 1f)]
         [Tooltip("Fraction of movement rewards earned with straight legs; deep stance earns 100%.")]
         public float straightLegEarnFraction = 0.3f;
+        [Header("Next-gen cleverness shaping (training only, default 0)")]
+        [Tooltip("Per-step bonus when the opponent falls inward or overshoots backward while this fighter stays upright and planted (hatakikomi/hikiotoshi redirection). 0 = off.")]
+        public float reversalReward = 0f;
+        [Tooltip("Per-step bonus for gaining territorial push-advantage while within 0.85 m of the tawara rim. 0 = off.")]
+        public float rimReversalReward = 0f;
+        [Tooltip("Per-step bonus for staying lower than the opponent inside clinch range with both feet planted (underhook leverage). 0 = off.")]
+        public float leverageReward = 0f;
+        [Tooltip("Optional signature kimarite romaji name (e.g. HATAKIKOMI, YORIKIRI, TSUKIDASHI) awarded a terminal win bonus when matched.")]
+        public string signatureKimarite = "";
+        [Tooltip("Terminal win bonus added in training when winning via signatureKimarite. 0 = off.")]
+        public float signatureKimariteBonus = 0f;
 
         [Header("Walk school shaping (training only)")]
         // Defaults are exactly the constants the Mode.Walk branch used before these

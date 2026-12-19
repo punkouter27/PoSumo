@@ -9,9 +9,10 @@ using UnityEngine;
 
 /// *PoSumo -> Configure Addressables Roster Groups* (item #19):
 /// Creates/updates `AddressableAssetSettings` and populates the `PoSumo_Fighters` group with all
-/// 16 fighters' `.onnx` models and face sprites under canonical keys (`posumo/fighter/<id>/model`,
+/// 8 fighters' `.onnx` models and face sprites under canonical keys (`posumo/fighter/<id>/model`,
 /// `posumo/face/<id>/...`) without touching `Resources/` assets so existing `Resources.Load` paths
-/// remain 100% intact.
+/// remain 100% intact. Canonical runtime loading uses `Resources/` for audio/tuning and direct
+/// serialized refs for the 8 shipped `.onnx` brains; Addressables is optional for DLC/streaming.
 public static class ConfigureAddressables
 {
     private const string RL_MODELS_ROOT = "Assets/_Project/RL_Models";

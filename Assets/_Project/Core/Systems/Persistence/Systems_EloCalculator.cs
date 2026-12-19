@@ -2,12 +2,12 @@ using System;
 
 namespace PoSumo
 {
-    /// Deterministic Elo rating calculator (base 1200, K-factor 32) and schema migration helpers
-    /// (Section 5.2.3). Pure, side-effect-free math with explicit boundary guards.
+    /// Deterministic Elo rating calculator (base 1000, K-factor 32 — unified with
+    /// <see cref="Systems_TournamentElo"/>) and boundary guards. Pure, side-effect-free math.
     public static class Systems_EloCalculator
     {
-        public const double BASE_RATING = 1200.0;
-        public const double DEFAULT_K = 32.0;
+        public const double BASE_RATING = Systems_TournamentElo.START;
+        public const double DEFAULT_K = Systems_TournamentElo.K;
         public const double MIN_RATING = 100.0;
         public const double MAX_RATING = 4000.0;
 

@@ -33,6 +33,22 @@ namespace PoSumo
         private bool _wasHolding;
         private float _freeUntil;
 
+        /// True while this forearm's hinge is actively locked onto the opponent's belt.
+        public bool IsHolding => _grip != null;
+
+        /// When true, blocks automatic belt-grabbing so an opt-in grip-intent policy can let go intentionally.
+        public bool SuppressGrip { get; set; }
+
+        /// Normalized pull tension (0..1) relative to GRIP_BREAK_FORCE while holding.
+        public float GripTension01
+        {
+            get
+            {
+                if (_grip == null || Time.fixedDeltaTime <= 0f) return 0f;
+                return Mathf.Clamp01(_grip.GetReactionForce(Time.fixedDeltaTime).magnitude / GRIP_BREAK_FORCE);
+            }
+        }
+
         private void Awake()
         {
             _own = GetComponentInParent<Agent_BipedBody>();
@@ -51,7 +67,7 @@ namespace PoSumo
 
         private void OnCollisionEnter2D(Collision2D collision)
         {
-            if (_grip != null || _own == null || !_own.beltGrips || _own.IsLimp) return;
+            if (_grip != null || SuppressGrip || _own == null || !_own.beltGrips || _own.IsLimp) return;
             if (Time.fixedTime < _freeUntil) return;
             Rigidbody2D other = collision.rigidbody;
             if (other == null || collision.contactCount == 0) return;
@@ -67,6 +83,17 @@ namespace PoSumo
             _grip.enableCollision = true;
             _grip.breakForce = GRIP_BREAK_FORCE;
             Systems_Log.Info($"[GRIP] {_own.name} took {otherBody.name}'s belt");
+        }
+
+        /// Intentional release with a temporary cooldown so the hand does not re-weld immediately.
+        public void ReleaseWithCooldown(float cooldownSeconds = 0.35f)
+        {
+            bool hadGrip = _grip != null;
+            Release();
+            if (hadGrip || cooldownSeconds > 0f)
+            {
+                _freeUntil = Mathf.Max(_freeUntil, Time.fixedTime + Mathf.Max(0f, cooldownSeconds));
+            }
         }
 
         /// Let go. Called on every pose reset and when the body goes limp.

@@ -217,7 +217,7 @@ namespace PoSumo
         private void BeginHitstop(float now)
         {
             _hitstopReadyAt = now + _hitstopCooldown;
-            Time.timeScale = _hitstopScale;
+            Systems_TimeScaleArbiter.Set(Systems_TimeScaleArbiter.Layer.Hitstop, _hitstopScale);
             _slowMoActive = true;
             _slowMoEndReal = now + _hitstopRealSeconds;
         }
@@ -254,7 +254,7 @@ namespace PoSumo
         {
             if (victim == null) return;
 
-            Time.timeScale = koSlowMoScale;
+            Systems_TimeScaleArbiter.Set(Systems_TimeScaleArbiter.Layer.SlowMo, koSlowMoScale);
             _slowMoActive = true;
             _slowMoEndReal = Time.realtimeSinceStartup + koSlowMoRealSeconds;
 
@@ -303,8 +303,8 @@ namespace PoSumo
         /// loses nothing.
         private void RestoreTimeScale()
         {
-            if (_manager != null && _manager.IsPaused) return;
-            Time.timeScale = 1f;
+            Systems_TimeScaleArbiter.Clear(Systems_TimeScaleArbiter.Layer.Hitstop);
+            Systems_TimeScaleArbiter.Clear(Systems_TimeScaleArbiter.Layer.SlowMo);
         }
 
         /// Shio-maki: each wrestler throws purifying salt across the dohyo before
@@ -339,7 +339,7 @@ namespace PoSumo
         {
             if (loser == null) return; // draws get no dramatics
 
-            Time.timeScale = slowMoScale;
+            Systems_TimeScaleArbiter.Set(Systems_TimeScaleArbiter.Layer.SlowMo, slowMoScale);
             _slowMoActive = true;
             _slowMoEndReal = Time.realtimeSinceStartup + slowMoRealSeconds;
             if (_camFollow == null) return;

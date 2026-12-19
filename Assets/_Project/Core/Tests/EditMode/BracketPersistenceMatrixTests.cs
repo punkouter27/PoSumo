@@ -9,7 +9,7 @@ namespace PoSumo.Tests.EditMode
 {
     /// Unit tests covering all 15 deliverables of Section 5:
     /// Bracket Scheduler (SE/DE/FFA), SimSpeedController, MatchLifecycleHooks,
-    /// EloCalculator (base 1200/K=32 + boundaries), MatchLedgerStore (atomic swap + corruption recovery + migration),
+    /// EloCalculator (base 1000/K=32 + boundaries), MatchLedgerStore (atomic swap + corruption recovery + migration),
     /// DynamicRosterGrid (Unassigned/Locked/Loading/Occupied + zero layout shift),
     /// and 5x5 Voice/SFX Matrix (naming, magnitude mapping, O(1) lookup, procedural fallback, preemption/cooldown).
     public sealed class BracketPersistenceMatrixTests
@@ -159,16 +159,19 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
-        public void EloCalculator_Base1200K32_SymmetryDrawAndBoundaryGuards()
+        public void EloCalculator_Base1000K32_SymmetryDrawAndBoundaryGuards()
         {
-            var evenWin = Systems_EloCalculator.Compute(1200.0, 1200.0, 1.0, 32.0);
-            Assert.AreEqual(1216.0, evenWin.NewRatingA, 0.01);
-            Assert.AreEqual(1184.0, evenWin.NewRatingB, 0.01);
+            Assert.AreEqual(Systems_TournamentElo.START, Systems_EloCalculator.BASE_RATING, 0.001);
+            Assert.AreEqual(Systems_TournamentElo.K, Systems_EloCalculator.DEFAULT_K, 0.001);
+
+            var evenWin = Systems_EloCalculator.Compute(1000.0, 1000.0, 1.0, 32.0);
+            Assert.AreEqual(1016.0, evenWin.NewRatingA, 0.01);
+            Assert.AreEqual(984.0, evenWin.NewRatingB, 0.01);
             Assert.AreEqual(0.0, evenWin.DeltaA + evenWin.DeltaB, 0.01);
 
-            var evenDraw = Systems_EloCalculator.Compute(1200.0, 1200.0, 0.5, 32.0);
-            Assert.AreEqual(1200.0, evenDraw.NewRatingA, 0.01);
-            Assert.AreEqual(1200.0, evenDraw.NewRatingB, 0.01);
+            var evenDraw = Systems_EloCalculator.Compute(1000.0, 1000.0, 0.5, 32.0);
+            Assert.AreEqual(1000.0, evenDraw.NewRatingA, 0.01);
+            Assert.AreEqual(1000.0, evenDraw.NewRatingB, 0.01);
 
             // Boundary guards against NaN/extreme values.
             var guarded = Systems_EloCalculator.Compute(double.NaN, double.PositiveInfinity, double.NaN, -5.0);
@@ -200,12 +203,12 @@ namespace PoSumo.Tests.EditMode
                 Assert.AreEqual(Systems_MatchLedgerStore.CURRENT_SCHEMA_VERSION, recovered.Document.schema_version);
                 Assert.AreEqual(1, recovered.Document.history.Count);
 
-                // Verify v1 -> v2 schema migration lifts legacy base-1000 ratings by +200.
+                // Verify v1 -> v2 schema migration stamps schema_version while preserving unified base-1000 Elo.
                 string v1Json = "{\"schema_version\":1,\"agents\":[{\"agentId\":\"Matt\",\"elo\":1050.0,\"wins\":3}],\"history\":[]}";
                 Assert.IsTrue(Systems_MatchLedgerStore.TryParseAndMigrate(v1Json, out var migratedDoc, out bool migrated));
                 Assert.IsTrue(migrated);
                 Assert.AreEqual(2, migratedDoc.schema_version);
-                Assert.AreEqual(1250.0, migratedDoc.agents[0].elo, 0.01);
+                Assert.AreEqual(1050.0, migratedDoc.agents[0].elo, 0.01);
             }
             finally
             {
