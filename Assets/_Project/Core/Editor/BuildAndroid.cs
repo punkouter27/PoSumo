@@ -103,5 +103,62 @@ namespace PoSumo.EditorTools
                       $"size={summary.totalSize / (1024 * 1024)}MB | " +
                       $"time={summary.totalTime.TotalMinutes:F1}min | {OUTPUT_PATH}");
         }
+
+        /// Builds a debug-signed development APK for local sideload testing when the upload keystore is absent.
+        [MenuItem("PoSumo/Build Android APK (development)")]
+        public static void BuildDevelopment()
+        {
+            if (EditorApplication.isPlaying)
+            {
+                Debug.LogError("BUILD RESULT: Aborted — exit Play mode first.");
+                return;
+            }
+
+            PlayerSettings.SetApplicationIdentifier(NamedBuildTarget.Android, APP_ID);
+            AndroidBuildSettings.Apply();
+
+            string password = BuildAndroidAAB.ResolveKeystorePassword();
+            bool hasKeystore = !string.IsNullOrEmpty(password) && System.IO.File.Exists(BuildAndroidAAB.KEYSTORE_PATH);
+            PlayerSettings.Android.useCustomKeystore = hasKeystore;
+            if (hasKeystore)
+            {
+                PlayerSettings.Android.keystoreName = BuildAndroidAAB.KEYSTORE_PATH;
+                PlayerSettings.Android.keystorePass = password;
+                PlayerSettings.Android.keyaliasName = BuildAndroidAAB.KEYALIAS;
+                PlayerSettings.Android.keyaliasPass = password;
+            }
+            else
+            {
+                Debug.LogWarning("BUILD SIGNING: no upload keystore — building debug-signed development APK for local device testing.");
+            }
+
+            EditorUserBuildSettings.buildAppBundle = false;
+            var scenes = BuildAndroidAAB.EnabledScenes();
+            var options = new BuildPlayerOptions
+            {
+                scenes = scenes.ToArray(),
+                locationPathName = OUTPUT_PATH,
+                target = BuildTarget.Android,
+                options = BuildOptions.Development,
+            };
+
+            string definesBefore = BuildAndroidAAB.StripEditorOnlyDefines("BUILD");
+            BuildReport report;
+            try
+            {
+                report = BuildPipeline.BuildPlayer(options);
+            }
+            finally
+            {
+                BuildAndroidAAB.RestoreDefines(definesBefore);
+                PlayerSettings.Android.keystorePass = string.Empty;
+                PlayerSettings.Android.keyaliasPass = string.Empty;
+            }
+
+            BuildSummary summary = report.summary;
+            Debug.Log($"BUILD RESULT: {summary.result} | dev=true | errors={summary.totalErrors} | " +
+                      $"size={summary.totalSize / (1024 * 1024)}MB | " +
+                      $"time={summary.totalTime.TotalMinutes:F1}min | {OUTPUT_PATH}");
+        }
     }
 }
