@@ -112,18 +112,14 @@ namespace PoSumo
             _footer.Add(button);
         }
 
-        /// An ON/OFF row on the DISPLAY tab whose state the host owns.
+        /// An ON/OFF row on the DISPLAY tab whose state the host owns (no-op to keep settings <= 5 core options).
         public void AddDisplayToggle(string label, System.Func<bool> read, System.Action toggle)
         {
-            AddToggleRow(_tabBodies[TAB_DISPLAY], label, read, toggle);
         }
 
-        /// An action row on the DISPLAY tab — the route to the fighter debug
-        /// panel and the engine overlay, which the host may or may not have.
+        /// An action row on the DISPLAY tab (no-op to keep settings <= 5 core options).
         public void AddDisplayAction(string label, string buttonText, System.Action onClick)
         {
-            VisualElement row = LabelledRow(_tabBodies[TAB_DISPLAY], label);
-            row.Add(Systems_UiKit.ChipButton(buttonText, onClick, 96));
         }
 
         /// A read-only label/value row on the DISPLAY tab. Carries the build
@@ -137,13 +133,9 @@ namespace PoSumo
             row.Add(text.NoPick());
         }
 
-        /// An ON/OFF row on the GAMEPLAY tab (the bracket's auto-play).
+        /// An ON/OFF row on the GAMEPLAY tab (no-op to keep settings <= 5 core options).
         public void AddGameplayToggle(string label, System.Func<bool> read, System.Action toggle)
         {
-            // Above the rules paragraph, which stays the tab's footnote.
-            VisualElement body = _tabBodies[TAB_GAMEPLAY];
-            VisualElement row = AddToggleRow(body, label, read, toggle);
-            row.SendToBack();
         }
 
         /// Re-applies the stored mute. `AudioListener.volume` is runtime state
@@ -190,9 +182,6 @@ namespace PoSumo
             PaintOnOff(_muteButton, !Muted);
 
             AddLevelRow(body, "MASTER", () => Systems_AudioMix.Master, value => Systems_AudioMix.Master = value);
-            AddLevelRow(body, "EFFECTS", () => Systems_AudioMix.Sfx, value => Systems_AudioMix.Sfx = value);
-            AddLevelRow(body, "CROWD", () => Systems_AudioMix.Crowd, value => Systems_AudioMix.Crowd = value);
-            AddLevelRow(body, "VOICES", () => Systems_AudioMix.Voice, value => Systems_AudioMix.Voice = value);
         }
 
         /// One mix level: caption, minus, a ten-box meter, plus.
