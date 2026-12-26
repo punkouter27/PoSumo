@@ -39,7 +39,7 @@ namespace PoSumo
         /// ring-out (2026-08-26). Bound by Build() and by RebindBaked() by name.
         public Collider2D FloorCollider { get; private set; }
         private readonly List<TawaraRef> _tawara = new List<TawaraRef>();
-        private Transform _platform, _surface, _baseLip;
+        private Transform _platform, _surface, _baseLip, _topDeck;
         private Transform _shikiriLeft, _shikiriRight;
         private float _currentHalf = -1f;
 
@@ -106,6 +106,11 @@ namespace PoSumo
             {
                 _baseLip.localScale = new Vector3(width + 0.7f, 0.16f, 1f);
                 _baseLip.gameObject.SetActive(!vanishNow);
+            }
+            if (_topDeck != null)
+            {
+                _topDeck.localScale = new Vector3(width, 0.28f, 1f);
+                _topDeck.gameObject.SetActive(!vanishNow);
             }
 
             // The start lines are paint on the clay, so they go when the clay
@@ -576,6 +581,7 @@ namespace PoSumo
                 else if (n == "DohyoPlatform") _platform = child;
                 else if (n == "ClaySurface") _surface = child;
                 else if (n == "DohyoBase") _baseLip = child;
+                else if (n == "DohyoTopDeck") _topDeck = child;
                 else if (n == "ShikiriLeft") _shikiriLeft = child;
                 else if (n == "ShikiriRight") _shikiriRight = child;
                 // The wall is NOT re-assigned here any more. It used to be handed
@@ -594,6 +600,40 @@ namespace PoSumo
                     if (gridRenderer != null) gridRenderer.sprite = GridSprite();
                 }
             }
+            if (_topDeck == null)
+            {
+                BuildTopDeck(new Color(0.8f, 0.66f, 0.47f));
+            }
+        }
+
+        /// Builds the visual-only 2.5D foreshortened clay top deck and back tawara arc.
+        /// Safe to call from both Build() and RebindBaked() so already-baked scenes
+        /// (SCN_SUMO) display the deck immediately with zero collider changes.
+        private void BuildTopDeck(Color clayLight)
+        {
+            // Solid 2.5D foreshortened clay top plane (zero collider change): uses Box()
+            // with exact localScale so width/height always match the live mat edge.
+            const float deckHeight = 0.28f;
+            var topDeck = new GameObject("DohyoTopDeck");
+            _topDeck = topDeck.transform;
+            topDeck.transform.SetParent(transform, false);
+            topDeck.transform.localPosition = new Vector3(0f, deckHeight * 0.5f, 0f);
+            topDeck.transform.localScale = new Vector3(groundWidth, deckHeight, 1f);
+            var tdsr = topDeck.AddComponent<SpriteRenderer>();
+            tdsr.sprite = Box();
+            // Slightly deeper warm clay than the front lip so the deck recedes in perspective.
+            tdsr.color = new Color(clayLight.r * 0.80f, clayLight.g * 0.78f, clayLight.b * 0.74f, 1f);
+            tdsr.sortingOrder = -5;
+
+            // Flush rear tawara rim along the back edge of the deck.
+            var backArc = new GameObject("DohyoBackArc");
+            backArc.transform.SetParent(topDeck.transform, false);
+            backArc.transform.localPosition = new Vector3(0f, 0.46f, 0f);
+            backArc.transform.localScale = new Vector3(1.005f, 0.14f, 1f);
+            var basr = backArc.AddComponent<SpriteRenderer>();
+            basr.sprite = Box();
+            basr.color = new Color(0.56f, 0.47f, 0.28f, 0.92f);
+            basr.sortingOrder = -4;
         }
     }
 }

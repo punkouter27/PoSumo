@@ -115,6 +115,21 @@ namespace PoSumo
         [Tooltip("Cast 2D shadows onto the dohyo. Needs Systems_ArenaLighting.keyCastsShadows on as well — casters with no casting light do nothing, and a casting light with no casters still allocates a shadow render texture every frame. OFF because measured captures showed no visible shadow at gameplay framing; see the note in Systems_ArenaLighting.")]
         public bool castShadows = false;
 
+        [Header("Realism Physics Opt-Ins (default OFF for shipped brain compatibility)")]
+        [Tooltip("Separates the head into its own Rigidbody2D on an unpowered damped neck HingeJoint2D (same total mass & action space).")]
+        public bool enablePassiveNeck = false;
+        [Tooltip("Enables forearm-vs-leg self-collision (leaves sagittal arm-vs-chest and left-vs-right scissor clear).")]
+        public bool enableExtendedSelfCollision = false;
+        [Tooltip("Raises static foot friction when planted low-speed and drops toward kinetic slide friction when slipping.")]
+        public bool enableStaticKineticFootFriction = false;
+
+        /// Runtime multiplier on fatigue accumulation (used for stalemate exhaustion resolution; 1 = normal).
+        [System.NonSerialized] public float fatigueRateMultiplier = 1f;
+
+        /// Opt-in articulated passive neck rigidbody and joint (null when enablePassiveNeck is false).
+        public Rigidbody2D HeadRigidbody { get; private set; }
+        public HingeJoint2D NeckJoint { get; private set; }
+
         [HideInInspector] public Rigidbody2D Torso;   // pelvis (root mass, ring-out tracking)
         [HideInInspector] public Rigidbody2D Chest;   // top segment (posture/lean sensing)
         [HideInInspector] public SpriteRenderer HeadRenderer; // face sprite (mood swaps)
@@ -174,6 +189,9 @@ namespace PoSumo
         private float[] _passiveDamping;     // N-m per deg/s
         private Vector3[] _initialLocalPos;
         private Quaternion[] _initialLocalRot;
+        private Vector3 _initialHeadLocalPos;
+        private Quaternion _initialHeadLocalRot;
+        private PhysicsMaterial2D _footMatNear, _footMatFar;
         private Rigidbody2D[] _thighs;
         private float _headCellW, _headCellH; // chest local scale the head must compensate for
 
@@ -520,6 +538,9 @@ namespace PoSumo
             _clothing = character != null && character.clothing != null
                       ? character.clothing
                       : new Agent_ClothingSpec();
+            if (Systems_TrainingFlags.ForcePassiveNeck) enablePassiveNeck = true;
+            if (Systems_TrainingFlags.ForceExtendedSelfCollision) enableExtendedSelfCollision = true;
+            if (Systems_TrainingFlags.ForceStaticKineticFriction) enableStaticKineticFootFriction = true;
             Build();
         }
 
@@ -757,7 +778,17 @@ namespace PoSumo
                     capsule.direction = CapsuleDirection2D.Vertical;
                     col = capsule;
                 }
-                col.sharedMaterial = d.isFoot ? _footMat : _bodyMat;
+                if (d.isFoot && enableStaticKineticFootFriction)
+                {
+                    var fm = new PhysicsMaterial2D($"Foot_{name}_{d.name}") { friction = 0.95f, bounciness = 0f };
+                    col.sharedMaterial = fm;
+                    if (index == 3) _footMatNear = fm;
+                    else if (index == 6) _footMatFar = fm;
+                }
+                else
+                {
+                    col.sharedMaterial = d.isFoot ? _footMat : _bodyMat;
+                }
                 AllColliders.Add(col);
 
                 Parts[index] = rb;
@@ -873,6 +904,55 @@ namespace PoSumo
                     AllColliders.Add(hc);
                     HeadCollider = hc;
                     floorSensors.Add(headHit.AddComponent<Sensor_FloorContact>());
+
+                    // Opt-in articulated passive neck joint (preserves total mass and 14/17 action space).
+                    if (enablePassiveNeck)
+                    {
+                        float neckMass = HEAD_MASS * SegmentMassScale("Chest");
+                        rb.mass = Mathf.Max(0.5f, rb.mass - neckMass);
+
+                        var headBodyGo = new GameObject("HeadBody");
+                        headBodyGo.transform.SetParent(transform, false);
+                        Vector3 neckWorld = go.transform.TransformPoint(new Vector3(0f, 0.25f / d.h, 0f));
+                        headBodyGo.transform.localPosition = transform.InverseTransformPoint(neckWorld);
+                        headBodyGo.transform.localRotation = Quaternion.identity;
+                        headBodyGo.transform.localScale = Vector3.one;
+
+                        var hrb = headBodyGo.AddComponent<Rigidbody2D>();
+                        hrb.mass = neckMass;
+                        hrb.linearDamping = 0.25f;
+                        hrb.angularDamping = 0.45f;
+                        hrb.collisionDetectionMode = CollisionDetectionMode2D.Continuous;
+                        HeadRigidbody = hrb;
+
+                        var nj = headBodyGo.AddComponent<HingeJoint2D>();
+                        nj.connectedBody = rb;
+                        nj.autoConfigureConnectedAnchor = false;
+                        Vector2 pivotWorld = go.transform.TransformPoint(new Vector3(0f, 0.11f / d.h, 0f));
+                        nj.anchor = headBodyGo.transform.InverseTransformPoint(pivotWorld);
+                        nj.connectedAnchor = go.transform.InverseTransformPoint(pivotWorld);
+                        nj.useLimits = true;
+                        nj.limits = new JointAngleLimits2D
+                        {
+                            min = facingSign > 0 ? -35f : -40f,
+                            max = facingSign > 0 ? 40f : 35f,
+                        };
+                        nj.useMotor = false; // passive damped spring only — never adds an action
+                        NeckJoint = nj;
+
+                        // Reparent head art, decal anchor, and hitbox onto the articulated rigidbody.
+                        head.transform.SetParent(headBodyGo.transform, true);
+                        headDecals.transform.SetParent(headBodyGo.transform, true);
+                        headHit.transform.SetParent(headBodyGo.transform, true);
+                        _headCellW = 1f;
+                        _headCellH = 1f;
+                        if (headSprite != null) SetHeadSprite(headSprite);
+                        else head.transform.localScale = new Vector3(headDiameter, headDiameter, 1f);
+                        headDecals.transform.localScale = Vector3.one;
+                        headHit.transform.localScale = new Vector3(headDiameter, headDiameter, 1f);
+                        _initialHeadLocalPos = headBodyGo.transform.localPosition;
+                        _initialHeadLocalRot = headBodyGo.transform.localRotation;
+                    }
                 }
                 // (Chest rb mass already includes the head via the def table.)
 
@@ -944,6 +1024,10 @@ namespace PoSumo
                     Physics2D.IgnoreCollision(AllColliders[a], AllColliders[b], true);
 
             EnableLegTrunkCollisions();
+            if (enableExtendedSelfCollision)
+            {
+                EnableExtendedSelfCollisions();
+            }
 
             // Record spawn pose for resets.
             _initialLocalPos = new Vector3[n];

@@ -141,22 +141,38 @@ namespace PoSumo
             Vector2 tp = target.position;
             float groundY = GroundAt(tp.x);
 
+            // Project shadow away from the key light onto the 2.5D clay top deck.
+            float keyOffsetX = 0f;
+            if (Systems_ArenaLighting.Instance != null && Systems_ArenaLighting.Instance.KeyLight != null)
+            {
+                float dx = tp.x - Systems_ArenaLighting.Instance.KeyLight.transform.position.x;
+                keyOffsetX = Mathf.Clamp(dx * 0.075f, -0.22f, 0.22f);
+            }
+            float deckOffsetY = groundY >= platformY - 0.05f ? 0.10f : 0.02f;
+
+            // Stretch shadow horizontally when the torso leans forward/back.
+            float leanStretch = 1f;
+            if (body != null && body.Chest != null)
+            {
+                leanStretch = 1f + Mathf.Clamp(Mathf.Abs(body.Chest.position.x - tp.x) * 0.8f, 0f, 0.45f);
+            }
+
             // 1 when the feet are planted, fading to 0 as the body lifts away.
             float lift = Mathf.Clamp(tp.y - torsoStandHeight - groundY, 0f, 1.5f);
             float presence = 1f - lift / 1.5f;
 
-            transform.position = new Vector3(tp.x, groundY + 0.02f, 0f);
+            transform.position = new Vector3(tp.x + keyOffsetX, groundY + deckOffsetY, 0f);
             // Contact hardening, torso scale: tight when planted, spreading as it
             // rises — the opposite of the old behaviour, which shrank on lift and
             // read as the body being sucked into the floor.
-            float w = baseWidth * (1f + 0.55f * lift);
-            transform.localScale = new Vector3(w, w * 0.2f, 1f);
-            _renderer.color = new Color(0f, 0f, 0f, torsoOpacity * presence * presence);
+            float w = baseWidth * leanStretch * (1f + 0.55f * lift);
+            transform.localScale = new Vector3(w, w * 0.24f, 1f);
+            _renderer.color = new Color(0f, 0f, 0f, torsoOpacity * 1.15f * presence * presence);
 
-            UpdateFeet();
+            UpdateFeet(keyOffsetX * 0.45f);
         }
 
-        private void UpdateFeet()
+        private void UpdateFeet(float shadowShiftX)
         {
             if (_footRenderers == null)
             {
@@ -193,11 +209,12 @@ namespace PoSumo
                     contact *= Mathf.Lerp(1f, load, footLoadWeight);
                 }
 
-                renderer.transform.position = new Vector3(position.x, ground + 0.015f, 0f);
+                float deckY = ground >= platformY - 0.05f ? 0.06f : 0.015f;
+                renderer.transform.position = new Vector3(position.x + shadowShiftX, ground + deckY, 0f);
                 // The real contact-hardening cue: a sharp 0.26 m patch on the clay
                 // that balloons to 0.6 m and vanishes by the top of a step.
                 float width = Mathf.Lerp(0.6f, 0.26f, contact);
-                renderer.transform.localScale = new Vector3(width, width * 0.28f, 1f);
+                renderer.transform.localScale = new Vector3(width, width * 0.30f, 1f);
                 renderer.color = new Color(0f, 0f, 0f, footOpacity * contact * contact);
             }
         }

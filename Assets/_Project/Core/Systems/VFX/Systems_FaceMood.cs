@@ -187,8 +187,16 @@ namespace PoSumo
             int targetLevel = _flashActive ? _flashLevel : baseLevel;
             if (targetMood == Systems_FighterMood.Neutral) targetLevel = 0;
 
-            if (Time.unscaledTime < _nextStepTime) return;
-            if (_shownMood == targetMood && _shownLevel == targetLevel) return;
+            if (Time.unscaledTime < _nextStepTime)
+            {
+                ApplyMicroLife();
+                return;
+            }
+            if (_shownMood == targetMood && _shownLevel == targetLevel)
+            {
+                ApplyMicroLife();
+                return;
+            }
 
             // One level per step. A mood change walks DOWN to Neutral first, then up.
             if (_shownMood != targetMood && _shownLevel > 0)
@@ -204,6 +212,39 @@ namespace PoSumo
                 Show(_shownMood, _shownLevel + (_shownLevel < targetLevel ? 1 : -1));
             }
             _nextStepTime = Time.unscaledTime + stepSeconds;
+            ApplyMicroLife();
+        }
+
+        /// Subtle ambient light blending, exertion flush, and breathing micro-motion on the
+        /// photo cutout head so it integrates naturally with the lit body (strictly visual).
+        private void ApplyMicroLife()
+        {
+            if (_body == null || _body.HeadRenderer == null) return;
+            float fatigue = 1f - Mathf.Clamp01(_body.Stamina);
+            float breathRate = 1.6f + fatigue * 3.0f;
+            float breath = Mathf.Sin(Time.time * breathRate) * (0.012f + fatigue * 0.015f);
+
+            // Softly harmonize head photo with arena global fill (15% weight keeps exposure crisp).
+            Color lightTint = Color.white;
+            if (Systems_ArenaLighting.Instance != null)
+            {
+                lightTint = Color.Lerp(Color.white, Systems_ArenaLighting.Instance.globalColor, 0.15f);
+            }
+            // Subtle warm exertion flush under heavy fatigue.
+            Color flushTint = Color.Lerp(lightTint, new Color(1f, 0.88f, 0.84f, 1f), fatigue * 0.25f);
+            Color cur = _body.HeadRenderer.color;
+            Color targetColor = _shownMood == Systems_FighterMood.Neutral ? flushTint : Color.Lerp(cur, flushTint, 0.12f);
+            targetColor.a = 1f;
+            _body.HeadRenderer.color = Color.Lerp(cur, targetColor, Mathf.Clamp01(Time.deltaTime * 6f));
+
+            // Chin-tuck tilt when straining during high exertion.
+            float chinTuck = fatigue * -3.5f;
+            float breathSx = 1f + breath * 0.5f;
+            float breathSy = 1f - breath * 0.5f;
+            if (_shownMood == Systems_FighterMood.Neutral)
+            {
+                _body.SetHeadExpression(flushTint, breathSx, breathSy, chinTuck);
+            }
         }
 
         /// Dominance -> baseline. Seven-point bands either side of an even fight,

@@ -50,12 +50,30 @@ namespace PoSumo
             /// True when the loser fell toward the ring CENTRE rather than the rim —
             /// the signature of a pull-down or a side-step.
             public readonly bool LoserFellInward;
+            /// Optional physics-grounded grappling / rim / throw context.
+            public readonly bool WinnerHadBeltGrip;
+            public readonly bool WinnerHadArmGrip;
+            public readonly bool WinnerNearRim;
+            public readonly bool LoserAirborneThrow;
 
             public Input(Systems_GameMatchManager.RoundOutcome outcome,
                          float loserEdgeDistance, float ringHalfWidth,
                          bool loserGrounded, float secondsSinceContact,
                          bool lastContactWasArms, float lastContactSpeed,
                          float winnerTorsoHeight, bool loserFellInward)
+                : this(outcome, loserEdgeDistance, ringHalfWidth, loserGrounded,
+                       secondsSinceContact, lastContactWasArms, lastContactSpeed,
+                       winnerTorsoHeight, loserFellInward, false, false, false, false)
+            {
+            }
+
+            public Input(Systems_GameMatchManager.RoundOutcome outcome,
+                         float loserEdgeDistance, float ringHalfWidth,
+                         bool loserGrounded, float secondsSinceContact,
+                         bool lastContactWasArms, float lastContactSpeed,
+                         float winnerTorsoHeight, bool loserFellInward,
+                         bool winnerHadBeltGrip, bool winnerHadArmGrip,
+                         bool winnerNearRim, bool loserAirborneThrow)
             {
                 Outcome = outcome;
                 LoserEdgeDistance = loserEdgeDistance;
@@ -66,6 +84,10 @@ namespace PoSumo
                 LastContactSpeed = lastContactSpeed;
                 WinnerTorsoHeight = winnerTorsoHeight;
                 LoserFellInward = loserFellInward;
+                WinnerHadBeltGrip = winnerHadBeltGrip;
+                WinnerHadArmGrip = winnerHadArmGrip;
+                WinnerNearRim = winnerNearRim;
+                LoserAirborneThrow = loserAirborneThrow;
             }
         }
 
@@ -153,6 +175,21 @@ namespace PoSumo
                     : new Result("JIBASON", "lost the ring unaided");
             }
 
+            if (input.WinnerHadBeltGrip && input.WinnerNearRim)
+            {
+                return new Result("UTCHARI", "pivoted at the straw bales");
+            }
+
+            if (input.WinnerHadBeltGrip && input.LoserAirborneThrow)
+            {
+                return new Result("UWATENAGE", "overarm belt throw");
+            }
+
+            if (input.WinnerHadArmGrip && input.LoserAirborneThrow)
+            {
+                return new Result("KOTENAGE", "armlock throw");
+            }
+
             if (input.LastContactWasArms)
             {
                 // Hands on the chest. Fast is a thrust-out, measured is a push-out.
@@ -173,6 +210,16 @@ namespace PoSumo
             if (input.SecondsSinceContact > CONTACT_STALE_SECONDS)
             {
                 return new Result("TSUKIHIZA", "went down unaided");
+            }
+
+            if (input.WinnerHadBeltGrip && input.LoserAirborneThrow)
+            {
+                return new Result("UWATENAGE", "overarm belt throw");
+            }
+
+            if (input.WinnerHadArmGrip && input.LoserAirborneThrow)
+            {
+                return new Result("KOTENAGE", "armlock throw");
             }
 
             // Falling INWARD after contact is the signature of a pull or a slap

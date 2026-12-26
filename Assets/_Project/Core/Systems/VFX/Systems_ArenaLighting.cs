@@ -100,6 +100,8 @@ namespace PoSumo
         [Header("Light volumes (god rays)")]
         [Tooltip("Volumetric glow on the key light — the visible cone under the tsuriyane. This IS the spotlight effect; it reads against the arena haze Systems_ArenaAtmosphere emits.\n\nOFF (0) since 2026-08-25. At 0.35 it rendered as a large bright blob hanging in the middle of the frame — with the camera framing only the mat and the wall behind it there is no visible roof for a cone to hang FROM, so it read as a light source floating in the air rather than as a beam. Raise it only if the camera ever frames the tsuriyane.")]
         [Range(0f, 1f)] public float keyVolumeIntensity;
+        [Tooltip("Subtle overhead key volumetric glow tuned for the 2.5D top deck & roof framing.")]
+        public bool enableSubtleKeyBeam = true;
         [Tooltip("Wrestlers carve dark shafts out of the cone as they move through it. Costs a second volumetric pass, so it stays well below keyVolumeIntensity.\n\nInert while keyVolumeIntensity is 0 — there is no cone to carve.")]
         [Range(0f, 1f)] public float keyShadowVolumeIntensity;
 
@@ -439,10 +441,11 @@ namespace PoSumo
             // Volumetric glow: the visible cone of light under the roof. This is
             // the cheap version of god rays — no extra geometry, the light renders
             // its own falloff into the volume pass.
-            if (keyVolumeIntensity > 0f && KeyLight != null)
+            float effectiveVol = keyVolumeIntensity > 0f ? keyVolumeIntensity : (enableSubtleKeyBeam ? 0.06f : 0f);
+            if (effectiveVol > 0f && KeyLight != null)
             {
                 KeyLight.volumetricEnabled = true;
-                KeyLight.volumeIntensity = keyVolumeIntensity;
+                KeyLight.volumeIntensity = effectiveVol;
                 if (keyCastsShadows && keyShadowVolumeIntensity > 0f)
                 {
                     // Bodies carve dark wedges out of the light cone.

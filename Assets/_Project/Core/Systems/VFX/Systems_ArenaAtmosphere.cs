@@ -80,6 +80,10 @@ namespace PoSumo
 
         private Transform _arena;
         private Camera _camera;
+        private Systems_TensionEngine _tension;
+        private Systems_GameMatchManager _manager;
+        private ParticleSystem _zabutonParticles;
+        private float _crowdExcitement;
 
         /// Seconds between Camera.main probes while no main camera exists. See LateUpdate.
         private const float CAMERA_PROBE_INTERVAL = 0.5f;
@@ -98,6 +102,13 @@ namespace PoSumo
             _arena = arena.transform;
             _arenaCenterX = _arena.position.x;
             _camera = Camera.main;
+            _tension = FindAnyObjectByType<Systems_TensionEngine>();
+            _manager = FindAnyObjectByType<Systems_GameMatchManager>();
+            if (_manager != null)
+            {
+                _manager.RoundEnded += OnRoundEnded;
+            }
+            BuildZabutonParticles();
 
             Collect();
             if (showShafts)
@@ -107,6 +118,53 @@ namespace PoSumo
 
             // The standing haze belongs to the arena, not to an impact.
             Systems_DustPuff.ConfigureHaze(_arena.position + new Vector3(0f, 1.2f, 0f), 3.2f);
+        }
+
+        private void OnDisable()
+        {
+            if (_manager != null)
+            {
+                _manager.RoundEnded -= OnRoundEnded;
+            }
+        }
+
+        private void OnRoundEnded(Agent_Biped winner, Agent_Biped loser)
+        {
+            _crowdExcitement = 1f;
+            if (_zabutonParticles != null && _arena != null)
+            {
+                _zabutonParticles.transform.position = _arena.position + new Vector3(0f, 1.6f, -0.05f);
+                _zabutonParticles.Emit(14);
+            }
+        }
+
+        private void BuildZabutonParticles()
+        {
+            var go = new GameObject("ZabutonToss");
+            go.transform.SetParent(transform, false);
+            _zabutonParticles = go.AddComponent<ParticleSystem>();
+            var main = _zabutonParticles.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(1.0f, 1.8f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(2.2f, 5.2f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.14f, 0.22f);
+            main.startRotation = new ParticleSystem.MinMaxCurve(0f, Mathf.PI * 2f);
+            main.startColor = new ParticleSystem.MinMaxGradient(
+                new Color(0.62f, 0.16f, 0.18f, 0.95f),
+                new Color(0.24f, 0.26f, 0.52f, 0.95f));
+            main.gravityModifier = 0.85f;
+            main.maxParticles = 32;
+            var emission = _zabutonParticles.emission;
+            emission.enabled = false;
+            var shape = _zabutonParticles.shape;
+            shape.shapeType = ParticleSystemShapeType.Box;
+            shape.scale = new Vector3(8f, 0.5f, 0.1f);
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            Shader sh = Shader.Find("Sprites/Default");
+            if (sh != null) rend.sharedMaterial = new Material(sh);
+            rend.sortingOrder = 1;
         }
 
         private void Collect()
@@ -218,7 +276,12 @@ namespace PoSumo
 
             if (swayCrowd)
             {
-                float t = Time.time * swayHz * Mathf.PI * 2f;
+                _crowdExcitement = Mathf.MoveTowards(_crowdExcitement, 0f, Time.deltaTime * 0.6f);
+                float tensionBoost = _tension != null ? Mathf.Clamp01(_tension.Tension01) : 0f;
+                float amp = swayAmplitude * (1f + tensionBoost * 1.4f + _crowdExcitement * 2.5f);
+                float rate = swayHz * (1f + tensionBoost * 0.6f + _crowdExcitement * 1.2f);
+                float t = Time.time * rate * Mathf.PI * 2f;
+                float leanBias = Mathf.Clamp(cameraOffset * 0.04f, -0.08f, 0.08f);
                 for (int swayIndex = 0; swayIndex < _sway.Count; swayIndex++)
                 {
                     SwayTarget target = _sway[swayIndex];
@@ -227,8 +290,8 @@ namespace PoSumo
                         continue;
                     }
                     Vector3 position = target.baseLocalPosition;
-                    position.y += Mathf.Sin(t + target.phase) * swayAmplitude;
-                    position.x += Mathf.Cos(t * 0.6f + target.phase) * swayAmplitude * 0.4f;
+                    position.y += Mathf.Sin(t + target.phase) * amp;
+                    position.x += Mathf.Cos(t * 0.6f + target.phase) * amp * 0.4f + leanBias;
                     if (target.parallax)
                     {
                         position.x += cameraOffset * parallaxStrength;

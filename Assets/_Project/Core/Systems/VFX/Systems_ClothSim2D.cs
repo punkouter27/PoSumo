@@ -17,8 +17,9 @@ namespace PoSumo
             public readonly LineRenderer Renderer;
             public Transform Anchor;
             public Vector2 AnchorOffset;
+            public Agent_BipedBody OwnerBody;
 
-            public ClothStrand(int nodes, float segmentLength, LineRenderer renderer, Transform anchor, Vector2 offset)
+            public ClothStrand(int nodes, float segmentLength, LineRenderer renderer, Transform anchor, Vector2 offset, Agent_BipedBody ownerBody = null)
             {
                 Pos = new Vector2[nodes];
                 PrevPos = new Vector2[nodes];
@@ -26,6 +27,7 @@ namespace PoSumo
                 Renderer = renderer;
                 Anchor = anchor;
                 AnchorOffset = offset;
+                OwnerBody = ownerBody;
 
                 Vector2 root = anchor != null ? (Vector2)anchor.position + offset : offset;
                 for (int i = 0; i < nodes; i++)
@@ -53,8 +55,16 @@ namespace PoSumo
 
         private void Start()
         {
-            Shader sh = Shader.Find("Sprites/Default");
-            _clothMat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+            Material sharedLit = Systems_ArenaLighting.LitSpriteMaterial();
+            if (sharedLit != null)
+            {
+                _clothMat = new Material(sharedLit);
+            }
+            else
+            {
+                Shader sh = Shader.Find("Sprites/Default");
+                _clothMat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+            }
             _manager = FindAnyObjectByType<Systems_GameMatchManager>();
 
             if (_manager != null)
@@ -75,7 +85,7 @@ namespace PoSumo
             for (int i = -1; i <= 1; i++)
             {
                 Vector2 offset = new Vector2(i * 0.065f, -0.08f);
-                AddStrand($"Sagari_{fighter.behaviorName}_{i + 1}", 5, 0.065f, 0.032f, c, body.Torso.transform, offset, 7);
+                AddStrand($"Sagari_{fighter.behaviorName}_{i + 1}", 5, 0.065f, 0.036f, c, body.Torso.transform, offset, 7, body);
             }
         }
 
@@ -95,22 +105,23 @@ namespace PoSumo
             }
         }
 
-        public ClothStrand AddStrand(string goName, int nodes, float segLen, float width, Color color, Transform anchor, Vector2 offset, int sortingOrder)
+        public ClothStrand AddStrand(string goName, int nodes, float segLen, float width, Color color, Transform anchor, Vector2 offset, int sortingOrder, Agent_BipedBody ownerBody = null)
         {
             var go = new GameObject(goName);
             go.transform.SetParent(transform, false);
             var lr = go.AddComponent<LineRenderer>();
             lr.positionCount = nodes;
             lr.startWidth = width;
-            lr.endWidth = width * 0.65f;
+            lr.endWidth = width * 0.58f;
             lr.useWorldSpace = true;
-            lr.numCapVertices = 2;
+            lr.numCapVertices = 3;
+            lr.numCornerVertices = 2;
             lr.sharedMaterial = _clothMat;
             lr.startColor = color;
-            lr.endColor = color;
+            lr.endColor = new Color(color.r * 0.72f, color.g * 0.72f, color.b * 0.72f, color.a);
             lr.sortingOrder = sortingOrder;
 
-            var strand = new ClothStrand(nodes, segLen, lr, anchor, offset);
+            var strand = new ClothStrand(nodes, segLen, lr, anchor, offset, ownerBody);
             _strands.Add(strand);
             return strand;
         }
@@ -189,6 +200,11 @@ namespace PoSumo
                             strand.Pos[i + 1] -= delta * (0.5f * diff);
                         }
                     }
+                    // Body-capsule push-out so mawashi sagari drape over thighs instead of clipping.
+                    if (strand.OwnerBody != null && strand.OwnerBody.Parts != null)
+                    {
+                        PushOutsideBody(strand, strand.OwnerBody);
+                    }
                 }
 
                 if (strand.Renderer != null)
@@ -196,6 +212,35 @@ namespace PoSumo
                     for (int i = 0; i < n; i++)
                     {
                         strand.Renderer.SetPosition(i, new Vector3(strand.Pos[i].x, strand.Pos[i].y, -0.02f));
+                    }
+                }
+            }
+        }
+
+        private static void PushOutsideBody(ClothStrand strand, Agent_BipedBody body)
+        {
+            int[] parts = { 1, 4 }; // near & far thighs
+            for (int pIdx = 0; pIdx < parts.Length; pIdx++)
+            {
+                int part = parts[pIdx];
+                if (part >= body.Parts.Length || body.Parts[part] == null) continue;
+                Rigidbody2D rb = body.Parts[part];
+                Vector2 center = rb.position;
+                Vector2 up = rb.transform.up;
+                Vector2 a = center - up * 0.16f;
+                Vector2 b = center + up * 0.16f;
+                float radius = 0.085f;
+                for (int i = 1; i < strand.Pos.Length; i++)
+                {
+                    Vector2 ab = b - a;
+                    float abSq = ab.sqrMagnitude;
+                    float proj = abSq > 1e-5f ? Mathf.Clamp01(Vector2.Dot(strand.Pos[i] - a, ab) / abSq) : 0f;
+                    Vector2 closest = a + ab * proj;
+                    Vector2 diff = strand.Pos[i] - closest;
+                    float dist = diff.magnitude;
+                    if (dist < radius && dist > 1e-4f)
+                    {
+                        strand.Pos[i] = closest + diff * (radius / dist);
                     }
                 }
             }

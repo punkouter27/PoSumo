@@ -20,6 +20,7 @@ namespace PoSumo
         private Material _fluidMat;
         private MeshRenderer _clayQuad;
         private MeshRenderer _hazeQuad;
+        private ParticleSystem _gritParticles;
 
         private Systems_GameMatchManager _manager;
         private Agent_BipedBody _bodyA;
@@ -63,10 +64,41 @@ namespace PoSumo
             _clayMat = new Material(clayShader);
             _fluidMat = new Material(fluidShader);
 
-            _clayQuad = CreateQuad("GpuClayHeightfield", new Vector3(_arenaCenterX, _groundY - 0.08f, 0f),
-                new Vector3(_halfWidth * 2f, 0.24f, 1f), _clayMat, -1);
+            _clayQuad = CreateQuad("GpuClayHeightfield", new Vector3(_arenaCenterX, _groundY + 0.14f, 0f),
+                new Vector3(_halfWidth * 2f, 0.42f, 1f), _clayMat, -3);
             _hazeQuad = CreateQuad("GpuFluidHaze", new Vector3(_arenaCenterX, _groundY + 2.1f, 0f),
                 new Vector3(_halfWidth * 2.4f, 4.2f, 1f), _fluidMat, 6);
+            BuildGritParticles();
+        }
+
+        private void BuildGritParticles()
+        {
+            var go = new GameObject("ClayGritParticles");
+            go.transform.SetParent(transform, false);
+            _gritParticles = go.AddComponent<ParticleSystem>();
+            var main = _gritParticles.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.18f, 0.34f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.45f, 1.35f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.015f, 0.030f);
+            main.startColor = new Color(0.56f, 0.43f, 0.29f, 0.52f);
+            main.gravityModifier = 0.85f;
+            main.maxParticles = 40;
+            var emission = _gritParticles.emission;
+            emission.enabled = false;
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            Shader sh = Shader.Find("Sprites/Default");
+            if (sh != null) rend.sharedMaterial = new Material(sh);
+            rend.sortingOrder = -2;
+        }
+
+        private void EmitGrit(Vector2 worldPos, int count)
+        {
+            if (_gritParticles == null) return;
+            _gritParticles.transform.position = new Vector3(worldPos.x, worldPos.y + 0.04f, -0.02f);
+            _gritParticles.Emit(count);
         }
 
         private void OnImpact(Sensor_Impact reporter, Collision2D collision)
@@ -79,6 +111,7 @@ namespace PoSumo
             if (Mathf.Abs(pt.y - _groundY) > 0.6f) return;
             float u = Mathf.InverseLerp(_arenaCenterX - _halfWidth, _arenaCenterX + _halfWidth, pt.x);
             StampClay(u, 0.5f, 0.028f, 0.42f, Mathf.Clamp01(speed / 9f) * 0.45f);
+            if (speed > 3.0f) EmitGrit(pt, 6);
         }
 
         private void LateUpdate()
@@ -109,11 +142,19 @@ namespace PoSumo
             {
                 float u = Mathf.InverseLerp(_arenaCenterX - _halfWidth, _arenaCenterX + _halfWidth, body.FootNear.position.x);
                 StampClay(u, 0.45f, 0.014f, 0.25f, 0.08f * Mathf.Clamp01(body.FootLoadNear));
+                if (body.FootLoadNear > 0.35f && Mathf.Abs(body.FootNear.linearVelocity.x) > 1.2f)
+                {
+                    EmitGrit(body.FootNear.position, 2);
+                }
             }
             if (body.FootDownFar && body.FootFar != null && Mathf.Abs(body.FootFar.linearVelocity.x) > 0.5f)
             {
                 float u = Mathf.InverseLerp(_arenaCenterX - _halfWidth, _arenaCenterX + _halfWidth, body.FootFar.position.x);
                 StampClay(u, 0.62f, 0.014f, 0.25f, 0.08f * Mathf.Clamp01(body.FootLoadFar));
+                if (body.FootLoadFar > 0.35f && Mathf.Abs(body.FootFar.linearVelocity.x) > 1.2f)
+                {
+                    EmitGrit(body.FootFar.position, 2);
+                }
             }
         }
 

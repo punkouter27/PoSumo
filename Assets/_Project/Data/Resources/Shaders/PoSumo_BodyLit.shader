@@ -76,6 +76,10 @@ Shader "PoSumo/BodyLit"
         _Detail("Detail Strength", Range(0, 1)) = 0.35
         _DetailScale("Detail Scale", Range(0.5, 8)) = 1.6
 
+        [Header(Exertion)]
+        _FlushColor("Flush Colour", Color) = (0.92, 0.34, 0.28, 1)
+        _Exertion("Exertion Flush", Range(0, 1)) = 0
+
         // Legacy properties, kept so materials can fall back to the sprite shader.
         [HideInInspector] _Color("Tint", Color) = (1,1,1,1)
         [HideInInspector] _RendererColor("RendererColor", Color) = (1,1,1,1)
@@ -134,6 +138,7 @@ Shader "PoSumo/BodyLit"
                 half4 _DirtColor;
                 half4 _FlashColor;
                 half4 _BackLightColor;
+                half4 _FlushColor;
                 half _RimStrength;
                 half _RimPower;
                 half _WrapWarm;
@@ -145,6 +150,7 @@ Shader "PoSumo/BodyLit"
                 half _Detail;
                 half _DetailScale;
                 half _NormalProc;
+                half _Exertion;
             CBUFFER_END
 
             // Cheap hash for grit and sweat sparkle. Deterministic per texel, so
@@ -262,8 +268,12 @@ Shader "PoSumo/BodyLit"
                 // A limb has two or three bellies, so the useful range is ~1-2.
                 half band = 1.0h - abs(sin(input.uv.y * _DetailScale * 6.2831h));
                 half facingDetail = 1.0h - saturate(abs(normalTS.x));
-                half muscle = (band - 0.5h) * facingDetail * facingDetail * _Detail * 0.16h;
+                half effectiveDetail = saturate(_Detail + _Exertion * 0.28h);
+                half muscle = (band - 0.5h) * facingDetail * facingDetail * effectiveDetail * 0.16h;
                 main.rgb = saturate(main.rgb * (1.0h + muscle));
+
+                // Exertion blood flush on bare/clean centreline tissue under peak load.
+                main.rgb = lerp(main.rgb, main.rgb * _FlushColor.rgb * 1.18h, _Exertion * 0.22h * (1.0h - dirtMask));
 
                 // Wetness darkens and deepens the albedo the way wet skin does.
                 // The specular half of the effect is added after lighting, below.
@@ -373,6 +383,7 @@ Shader "PoSumo/BodyLit"
                 half4 _DirtColor;
                 half4 _FlashColor;
                 half4 _BackLightColor;
+                half4 _FlushColor;
                 half _RimStrength;
                 half _RimPower;
                 half _WrapWarm;
@@ -384,6 +395,7 @@ Shader "PoSumo/BodyLit"
                 half _Detail;
                 half _DetailScale;
                 half _NormalProc;
+                half _Exertion;
             CBUFFER_END
 
             Varyings NormalsRenderingVertex(Attributes input)
@@ -441,6 +453,7 @@ Shader "PoSumo/BodyLit"
                 half4 _DirtColor;
                 half4 _FlashColor;
                 half4 _BackLightColor;
+                half4 _FlushColor;
                 half _RimStrength;
                 half _RimPower;
                 half _WrapWarm;
@@ -452,6 +465,7 @@ Shader "PoSumo/BodyLit"
                 half _Detail;
                 half _DetailScale;
                 half _NormalProc;
+                half _Exertion;
             CBUFFER_END
 
             Varyings UnlitVertex(Attributes input)

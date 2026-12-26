@@ -76,6 +76,11 @@ namespace PoSumo
         /// enough not to alias into a buzz at 60 FPS.
         private const float SHAKE_FREQUENCY = 26f;
 
+        [Tooltip("Subtle organic broadcast handheld drift (metres). Disabled in Free mode and during tight PunchIn beats.")]
+        public float handheldDriftAmplitude = 0.025f;
+        [Tooltip("Subtle impact lens-breathing ortho pulse on heavy hits (metres).")]
+        public float impactLensPulse = 0.06f;
+
         private float _trauma;
         private float _shakeSeed;
         [Tooltip("Keep the dohyo in frame: the follow target is clamped to the ring plus this margin, so a fighter flung off the edge cannot drag the camera off the mat.")]
@@ -435,7 +440,9 @@ namespace PoSumo
             // expires is at the usual unhurried rate.
             float blend = (wideActive || focusActive) && _shotSmoothing > 0f ? _shotSmoothing : smoothing;
             float t = 1f - Mathf.Exp(-blend * Time.deltaTime);
-            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, targetOrtho, t);
+            // Subtle impact lens breathing pulse from current trauma.
+            float pulse = _trauma > 0.01f ? Mathf.Sin(Time.unscaledTime * 22f) * _trauma * _trauma * impactLensPulse : 0f;
+            _cam.orthographicSize = Mathf.Lerp(_cam.orthographicSize, targetOrtho, t) + pulse;
 
             // Vertical center of the frame sits at the wrestlers' feet.
             float midY = (_a.Torso.position.y + _b.Torso.position.y) * 0.5f - feetDrop;
@@ -499,10 +506,18 @@ namespace PoSumo
             }
 
             var p = transform.position;
-            // Shake is added AFTER the lerp so it never feeds back into smoothing.
+            // Shake and subtle broadcast handheld drift are added AFTER lerp so they never accumulate.
             Vector2 shake = ShakeOffset();
-            transform.position = new Vector3(Mathf.Lerp(p.x, mid, t) + shake.x,
-                                             Mathf.Lerp(p.y, midY, t) + shake.y,
+            Vector2 drift = Vector2.zero;
+            if (handheldDriftAmplitude > 0f && !focusActive && Mode != CameraMode.Free)
+            {
+                float ut = Time.unscaledTime;
+                drift = new Vector2(
+                    Mathf.Sin(ut * 0.43f) * handheldDriftAmplitude,
+                    Mathf.Cos(ut * 0.31f) * handheldDriftAmplitude * 0.65f);
+            }
+            transform.position = new Vector3(Mathf.Lerp(p.x, mid, t) + shake.x + drift.x,
+                                             Mathf.Lerp(p.y, midY, t) + shake.y + drift.y,
                                              p.z);
         }
 

@@ -78,6 +78,10 @@ namespace PoSumo
         public float shrinkSeconds = 12f;
         [Tooltip("Fraction of each joint's end-of-round fatigue carried into the next round of the same match. 0 = every round opens fresh (today's behaviour). GAME-ONLY — the training referee never carries fatigue. Copied from GameTuning in Start.")]
         [Range(0f, 1f)] public float roundFatigueCarry = 0f;
+        public bool enableEnhancedGrappling = true;
+        public float stalemateFatigueBoost = 0.35f;
+        public bool enableMattaFalseStart = true;
+        private bool _mattaUsedThisRound;
         /// Half-width the mat is currently at, so the contraction is only pushed to
         /// the arena when it actually changes — SetPlatformHalfWidth rebuilds
         /// collider and sprite scales, and calling it every physics step with an
@@ -479,6 +483,9 @@ namespace PoSumo
                 shrinkToHalfWidth = tuning.shrinkToHalfWidth;
                 shrinkSeconds = tuning.shrinkSeconds;
                 roundFatigueCarry = tuning.roundFatigueCarry;
+                enableEnhancedGrappling = tuning.enableEnhancedGrappling;
+                stalemateFatigueBoost = tuning.stalemateFatigueBoost;
+                enableMattaFalseStart = tuning.enableMattaFalseStart;
                 knockoutAnnounceSeconds = tuning.knockoutAnnounceSeconds;
                 ringHalfWidth = tuning.ringHalfWidth;
                 neutralGapHalf = tuning.neutralGapHalf;
@@ -573,6 +580,8 @@ namespace PoSumo
             _bodyB.startCrouched = tuning != null && tuning.tachiaiStart;
             _bodyA.beltGrips = tuning != null && tuning.beltGrips;
             _bodyB.beltGrips = tuning != null && tuning.beltGrips;
+            _bodyA.SetEnhancedGrappling(enableEnhancedGrappling);
+            _bodyB.SetEnhancedGrappling(enableEnhancedGrappling);
             wrestlerA.opponent = wrestlerB;
             wrestlerB.opponent = wrestlerA;
             wrestlerA.ringHalfWidth = ringHalfWidth;
@@ -1429,6 +1438,9 @@ namespace PoSumo
 
         private void StartCountdown()
         {
+            _mattaUsedThisRound = false;
+            if (_bodyA != null) _bodyA.fatigueRateMultiplier = 1f;
+            if (_bodyB != null) _bodyB.fatigueRateMultiplier = 1f;
             _countdownLeft = countdownSeconds;
             _lastCountdownDigit = -1;
             // Open on the arena, then let the fighters draw the camera in as they
@@ -1451,6 +1463,24 @@ namespace PoSumo
         private void TickCountdown()
         {
             _countdownLeft -= Time.fixedDeltaTime;
+            if (enableMattaFalseStart && !_mattaUsedThisRound && _countdownLeft > 0f && _countdownLeft < 0.35f)
+            {
+                bool falseStart = (wrestlerA != null && Mathf.Abs(wrestlerA.LastLungeIntent) > 0.6f)
+                               || (wrestlerB != null && Mathf.Abs(wrestlerB.LastLungeIntent) > 0.6f);
+                if (falseStart)
+                {
+                    _mattaUsedThisRound = true;
+                    _countdownLeft += 1.2f;
+                    _lastCountdownDigit = -1;
+                    if (_countdown != null && _hud != null)
+                    {
+                        _countdown.text = "MATTA!";
+                        _hud.ShowCentre(_countdown);
+                    }
+                    Systems_Log.Info("[TACHIAI] MATTA — false start, restarting crouch countdown");
+                    return;
+                }
+            }
             if (_countdownLeft <= 0f)
             {
                 // No "FIGHT!" — the digit goes away and the round is simply live.
@@ -1829,6 +1859,14 @@ namespace PoSumo
             TickActionRamp();
 
             _elapsed += Time.fixedDeltaTime;
+
+            // Stalemate exhaustion: when the shrinking ring is off and a bout drags past
+            // 12 s, gently raise fatigue accumulation so deadlocks resolve physically.
+            float fatigueMult = (shrinkStartSeconds <= 0f && stalemateFatigueBoost > 0f && _elapsed > 12f)
+                ? 1f + stalemateFatigueBoost * Mathf.Clamp01((_elapsed - 12f) / 10f)
+                : 1f;
+            if (_bodyA != null) _bodyA.fatigueRateMultiplier = fatigueMult;
+            if (_bodyB != null) _bodyB.fatigueRateMultiplier = fatigueMult;
 
             TickShrinkingRing();
             // Never inside the tachiai grace: the clock restarts at 0 every bout.

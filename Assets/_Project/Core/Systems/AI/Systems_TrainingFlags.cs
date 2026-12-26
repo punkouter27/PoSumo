@@ -25,6 +25,11 @@ namespace PoSumo
         private const string GRIP_ACTIONS_ARG = "-posumoGripActions";
         private const string VARIABLE_LUNGE_ARG = "-posumoVariableLunge";
         private const string NEXT_GEN_ALL_ARG = "-posumoNextGenAll";
+        private const string PASSIVE_NECK_ARG = "-posumoPassiveNeck";
+        private const string EXTENDED_SELF_COLLISION_ARG = "-posumoExtendedSelfCollision";
+        private const string STATIC_KINETIC_FRICTION_ARG = "-posumoStaticKineticFriction";
+        private const string ENHANCED_GRAPPLING_ARG = "-posumoEnhancedGrappling";
+        private const string REALISM_PHYSICS_ARG = "-posumoRealismPhysics";
 
         private static bool _resolved;
         private static bool _balance;
@@ -35,6 +40,10 @@ namespace PoSumo
         private static bool _tendencyObs;
         private static bool _gripActions;
         private static bool _variableLunge;
+        private static bool _passiveNeck;
+        private static bool _extendedSelfCollision;
+        private static bool _staticKineticFriction;
+        private static bool _enhancedGrappling;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOnPlaySessionStart()
@@ -48,6 +57,10 @@ namespace PoSumo
             _tendencyObs = false;
             _gripActions = false;
             _variableLunge = false;
+            _passiveNeck = false;
+            _extendedSelfCollision = false;
+            _staticKineticFriction = false;
+            _enhancedGrappling = false;
         }
 
         /// True when this env player was launched with -posumoBalanceObs (or -posumoNextGenAll).
@@ -59,6 +72,10 @@ namespace PoSumo
         public static bool ForceTendencyObservations { get { Resolve(); return _tendencyObs; } }
         public static bool ForceBeltGripActions { get { Resolve(); return _gripActions; } }
         public static bool ForceVariableLunge { get { Resolve(); return _variableLunge; } }
+        public static bool ForcePassiveNeck { get { Resolve(); return _passiveNeck; } }
+        public static bool ForceExtendedSelfCollision { get { Resolve(); return _extendedSelfCollision; } }
+        public static bool ForceStaticKineticFriction { get { Resolve(); return _staticKineticFriction; } }
+        public static bool ForceEnhancedGrappling { get { Resolve(); return _enhancedGrappling; } }
 
         private static void Resolve()
         {
@@ -88,6 +105,15 @@ namespace PoSumo
                 else if (string.Equals(a, TENDENCY_OBS_ARG, System.StringComparison.OrdinalIgnoreCase)) _tendencyObs = true;
                 else if (string.Equals(a, GRIP_ACTIONS_ARG, System.StringComparison.OrdinalIgnoreCase)) _gripActions = true;
                 else if (string.Equals(a, VARIABLE_LUNGE_ARG, System.StringComparison.OrdinalIgnoreCase)) _variableLunge = true;
+                else if (string.Equals(a, REALISM_PHYSICS_ARG, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    _passiveNeck = _extendedSelfCollision = _staticKineticFriction = _enhancedGrappling = true;
+                    Systems_Log.Info("[TRAINFLAGS] all realism physics flags forced ON for this env");
+                }
+                else if (string.Equals(a, PASSIVE_NECK_ARG, System.StringComparison.OrdinalIgnoreCase)) _passiveNeck = true;
+                else if (string.Equals(a, EXTENDED_SELF_COLLISION_ARG, System.StringComparison.OrdinalIgnoreCase)) _extendedSelfCollision = true;
+                else if (string.Equals(a, STATIC_KINETIC_FRICTION_ARG, System.StringComparison.OrdinalIgnoreCase)) _staticKineticFriction = true;
+                else if (string.Equals(a, ENHANCED_GRAPPLING_ARG, System.StringComparison.OrdinalIgnoreCase)) _enhancedGrappling = true;
             }
         }
     }

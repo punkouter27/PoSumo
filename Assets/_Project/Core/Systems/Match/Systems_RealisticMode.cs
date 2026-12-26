@@ -32,7 +32,7 @@ namespace PoSumo
 
         public static bool Enabled
         {
-            get { return PlayerPrefs.GetInt(PREF_KEY, 0) == 1; }
+            get { return PlayerPrefs.GetInt(PREF_KEY, 1) == 1; }
             set
             {
                 PlayerPrefs.SetInt(PREF_KEY, value ? 1 : 0);

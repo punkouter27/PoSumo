@@ -57,6 +57,9 @@ namespace PoSumo
         private float _baseVignette;
         private float _baseAberration;
         private float _baseSaturation;
+        private Color _baseColorFilter = Color.white;
+        private Color _venueColorFilter = Color.white;
+        private Systems_TensionEngine _tension;
         private bool _hasVignette;
         private bool _hasColour;
         private bool _hasAberration;
@@ -88,9 +91,35 @@ namespace PoSumo
             // holding without this file needing to know them.
             _baseVignette = _hasVignette ? _vignette.intensity.value : 0f;
             _baseSaturation = _hasColour ? _colour.saturation.value : 0f;
+            _baseColorFilter = _hasColour ? _colour.colorFilter.value : Color.white;
             // Non-zero only under the desktop tier (Systems_DesktopFx), which
             // authors a permanent edge dispersion before this component wakes.
             _baseAberration = _hasAberration ? _aberration.intensity.value : 0f;
+            _tension = FindAnyObjectByType<Systems_TensionEngine>();
+            ApplyVenueGrade();
+        }
+
+        private void ApplyVenueGrade()
+        {
+            if (!_hasColour) return;
+            Systems_ProceduralVenue venue = FindAnyObjectByType<Systems_ProceduralVenue>();
+            if (venue == null) return;
+            switch (venue.ActiveTheme)
+            {
+                case Systems_ProceduralVenue.VenueTheme.LanternNightShrine:
+                    _venueColorFilter = new Color(1.00f, 0.94f, 0.88f, 1f);
+                    break;
+                case Systems_ProceduralVenue.VenueTheme.AutumnCourtyard:
+                    _venueColorFilter = new Color(1.02f, 0.96f, 0.89f, 1f);
+                    break;
+                case Systems_ProceduralVenue.VenueTheme.StormOpenAir:
+                    _venueColorFilter = new Color(0.92f, 0.96f, 1.03f, 1f);
+                    break;
+                default:
+                    _venueColorFilter = new Color(1.01f, 0.98f, 0.95f, 1f);
+                    break;
+            }
+            _colour.colorFilter.Override(_venueColorFilter);
         }
 
         private void OnEnable()
@@ -136,9 +165,11 @@ namespace PoSumo
 
             bool slowMo = Time.timeScale < slowMoThreshold;
             float punch = _punch * _punch; // squared: fast attack, quick settle
+            float tension = _tension != null ? Mathf.Clamp01(_tension.Tension01) : 0f;
 
             float aberration = _baseAberration + (slowMo ? 0.18f : 0f) + punch * punchAberration;
             float vignette = _baseVignette
+                             + tension * 0.08f
                              + (slowMo ? slowMoVignette : 0f)
                              + punch * punchVignette;
             float saturation = _baseSaturation
@@ -184,6 +215,7 @@ namespace PoSumo
             if (_hasColour)
             {
                 _colour.saturation.Override(_baseSaturation);
+                _colour.colorFilter.Override(_baseColorFilter);
             }
             _writtenAberration = -1f;
             _writtenVignette = -1f;

@@ -307,7 +307,8 @@ namespace PoSumo
                 // Explicit Euler is safe here because both rates are ~0.1/s against a
                 // 0.02 s step — the per-step change is under 0.2% of the pool, orders
                 // of magnitude inside the stability limit.
-                f += (load * FATIGUE_RATE * rest - (1f - load) * RECOVERY_RATE * f) * dt;
+                float recoveryBonus = load < 0.10f ? 1.35f : 1.0f;
+                f += (load * FATIGUE_RATE * fatigueRateMultiplier * rest - (1f - load) * RECOVERY_RATE * recoveryBonus * f) * dt;
                 _fatigue[jointIndex] = Mathf.Clamp01(f);
             }
         }
@@ -416,6 +417,7 @@ namespace PoSumo
         {
             SampleFootLoad(FootNear, out FootDownNear, out FootLoadNear);
             SampleFootLoad(FootFar, out FootDownFar, out FootLoadFar);
+            UpdateStaticKineticFootFriction();
 
             if (Joints == null || _passiveStiffness == null) return;
 
@@ -426,6 +428,7 @@ namespace PoSumo
             // not decision time, is what a muscle runs on.
             IntegrateFatigue(Time.fixedDeltaTime);
             ApplyPosturalAssist();
+            ApplyPassiveNeckSpring();
 
             for (int jointIndex = 0; jointIndex < Joints.Length; jointIndex++)
             {
@@ -461,6 +464,40 @@ namespace PoSumo
                     parent.AddTorque(-torque);
                 }
             }
+        }
+
+        /// Opt-in static-vs-kinetic foot friction: high stiction when planted at low slip
+        /// speed (1.05), lower dynamic slide friction once slipping (0.68).
+        public void UpdateStaticKineticFootFriction()
+        {
+            if (!enableStaticKineticFootFriction) return;
+            ApplyFootMaterialFriction(FootNear, FootDownNear, _footMatNear);
+            ApplyFootMaterialFriction(FootFar, FootDownFar, _footMatFar);
+        }
+
+        public static float ComputeFootFriction(bool planted, float slipSpeedAbs)
+        {
+            if (!planted) return 0.90f;
+            return slipSpeedAbs < 0.12f ? 1.05f : 0.68f;
+        }
+
+        private static void ApplyFootMaterialFriction(Rigidbody2D foot, bool planted, PhysicsMaterial2D mat)
+        {
+            if (foot == null || mat == null) return;
+            float target = ComputeFootFriction(planted, Mathf.Abs(foot.linearVelocity.x));
+            if (Mathf.Abs(mat.friction - target) > 0.01f)
+            {
+                mat.friction = target;
+            }
+        }
+
+        /// Passive damped spring for the opt-in articulated neck joint.
+        private void ApplyPassiveNeckSpring()
+        {
+            if (NeckJoint == null || !NeckJoint.enabled || HeadRigidbody == null || !HeadRigidbody.simulated) return;
+            float torque = -(NeckJoint.jointAngle * 0.65f + NeckJoint.jointSpeed * 0.08f);
+            HeadRigidbody.AddTorque(torque);
+            if (Chest != null && Chest.simulated) Chest.AddTorque(-torque);
         }
 
         /// Swap the face sprite, aspect-fitting it into the HEAD HITBOX regardless
@@ -739,6 +776,7 @@ namespace PoSumo
                 {
                     if (Parts[partIndex] != null) total += Parts[partIndex].mass;
                 }
+                if (HeadRigidbody != null) total += HeadRigidbody.mass;
                 return total;
             }
         }

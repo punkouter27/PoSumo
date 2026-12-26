@@ -45,9 +45,14 @@ Shader "PoSumo/ClayField"
                 half h = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).r;
                 half hx = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv + float2(_MainTex_TexelSize.x, 0)).r;
                 half hy = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv + float2(0, _MainTex_TexelSize.y)).r;
-                half rim = saturate((hx - h) * 3.0h + (hy - h) * 2.0h);
-                half3 col = _ClayTint.rgb + half3(0.18h, 0.14h, 0.09h) * rim;
-                return half4(col, saturate(h * _ClayTint.a));
+                half hxNeg = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv - float2(_MainTex_TexelSize.x, 0)).r;
+                half hyNeg = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv - float2(0, _MainTex_TexelSize.y)).r;
+                half bevel = saturate((hx - hxNeg) * 2.5h + (hy - hyNeg) * 1.8h);
+                half rimHighlight = saturate((max(hx, hxNeg) + max(hy, hyNeg)) * 0.5h - h) * 3.5h;
+                half troughDark = saturate(h * 1.15h);
+                half3 baseCol = lerp(_ClayTint.rgb * 1.12h, _ClayTint.rgb * 0.72h, troughDark);
+                half3 col = baseCol + half3(0.24h, 0.19h, 0.12h) * (bevel * 0.65h + rimHighlight * 0.55h);
+                return half4(col, saturate(h * _ClayTint.a * 1.15h + rimHighlight * 0.25h));
             }
             ENDHLSL
         }

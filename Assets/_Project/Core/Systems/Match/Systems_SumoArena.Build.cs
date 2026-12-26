@@ -54,6 +54,9 @@ namespace PoSumo
             ssr.color = clayLight;
             ssr.sortingOrder = -4;
 
+            // --- 2.5D Foreshortened clay top deck (visual only — zero collider change).
+            BuildTopDeck(clayLight);
+
             // --- Lower arena floor (crowd level) + collider so fallers land.
             var floor = new GameObject("ArenaFloor");
             floor.transform.SetParent(transform, false);
@@ -380,6 +383,18 @@ namespace PoSumo
             rid.sprite = Box();
             rid.color = new Color(0.2f, 0.11f, 0.09f);
             rid.sortingOrder = -6;
+            // Gilded eaves caps at both corners of the shrine roof.
+            for (int side = -1; side <= 1; side += 2)
+            {
+                var cap = new GameObject(side < 0 ? "TsuriyaneCapL" : "TsuriyaneCapR");
+                cap.transform.SetParent(transform, false);
+                cap.transform.localPosition = new Vector3(side * (groundWidth * 0.5f + 2.1f), 6.77f, 0f);
+                cap.transform.localScale = new Vector3(0.24f, 0.24f, 1f);
+                var csr = cap.AddComponent<SpriteRenderer>();
+                csr.sprite = Box();
+                csr.color = new Color(0.88f, 0.72f, 0.30f);
+                csr.sortingOrder = -5;
+            }
             var fusa = new[]
             {
                 new Color(0.12f, 0.12f, 0.12f), new Color(0.2f, 0.5f, 0.28f),

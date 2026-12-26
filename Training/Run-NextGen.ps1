@@ -21,6 +21,7 @@ param(
     [int]$BasePort = 5205,
     [int]$TensorBoardPort = 6006,
     [switch]$NoNextGenFlags,
+    [switch]$RealismPhysics,
     [switch]$Rebuild,
     [switch]$Resume,
     [switch]$Deploy
@@ -126,6 +127,7 @@ $status = [ordered]@{
     startedLocal = (Get-Date).ToString('s')
     minutesEach = $Minutes
     nextGenFlags = (-not $NoNextGenFlags)
+    realismPhysics = [bool]$RealismPhysics
     resume = [bool]$Resume
     deploy = [bool]$Deploy
     runs = @()
@@ -160,6 +162,9 @@ for ($wave = 0; $wave -lt $waves; $wave++) {
         $learnArgs += @('--env-args', '-posumoFighter', $t.fighterArg)
         if (-not $NoNextGenFlags) {
             $learnArgs += '-posumoNextGenAll'
+        }
+        if ($RealismPhysics) {
+            $learnArgs += '-posumoRealismPhysics'
         }
 
         $proc = Start-Process -FilePath $learnExe -PassThru -WorkingDirectory $repoRoot -ArgumentList $learnArgs

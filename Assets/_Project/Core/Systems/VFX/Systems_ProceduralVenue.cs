@@ -98,10 +98,18 @@ namespace PoSumo
             ActiveTheme = (VenueTheme)(Mathf.Abs(seed) % 4);
             ActivePalette = PaletteFor(ActiveTheme);
 
-            Shader sh = Shader.Find("Sprites/Default");
             if (_mat == null)
             {
-                _mat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+                Material sharedLit = Systems_ArenaLighting.LitSpriteMaterial();
+                if (sharedLit != null)
+                {
+                    _mat = new Material(sharedLit);
+                }
+                else
+                {
+                    Shader sh = Shader.Find("Sprites/Default");
+                    _mat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+                }
             }
 
             Systems_GameMatchManager mgr = FindAnyObjectByType<Systems_GameMatchManager>();
@@ -162,20 +170,52 @@ namespace PoSumo
 
         private void SpawnBanner(string goName, Vector3 pos, float width, float height, Color color)
         {
-            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = goName;
-            Collider col = go.GetComponent<Collider>();
-            if (col != null) Destroy(col);
-            go.transform.SetParent(transform, false);
-            go.transform.position = pos;
-            go.transform.localScale = new Vector3(width, height, 1f);
+            // Uniformly-scaled root so child kamon diamond is never sheared by non-uniform parent scale.
+            var root = new GameObject(goName);
+            root.transform.SetParent(transform, false);
+            root.transform.position = pos;
 
-            var mr = go.GetComponent<MeshRenderer>();
+            var body = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            body.name = "Cloth";
+            Collider col = body.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            body.transform.SetParent(root.transform, false);
+            body.transform.localScale = new Vector3(width, height, 1f);
+            var mr = body.GetComponent<MeshRenderer>();
             var mat = new Material(_mat);
-            mat.color = new Color(color.r, color.g, color.b, 0.72f);
+            // Muted silk tone so banners sit behind the wrestlers instead of triggering bloom.
+            mat.color = new Color(color.r * 0.58f, color.g * 0.58f, color.b * 0.58f, 0.88f);
             mr.sharedMaterial = mat;
             mr.sortingOrder = -8;
-            _generated.Add(go);
+
+            var border = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            border.name = "Trim";
+            Collider bCol = border.GetComponent<Collider>();
+            if (bCol != null) Destroy(bCol);
+            border.transform.SetParent(root.transform, false);
+            border.transform.localPosition = new Vector3(0f, 0f, 0.01f);
+            border.transform.localScale = new Vector3(width + 0.05f, height + 0.05f, 1f);
+            var bmr = border.GetComponent<MeshRenderer>();
+            var trimCol = ActivePalette.BannerSecondary;
+            var bmat = new Material(_mat) { color = new Color(trimCol.r * 0.48f, trimCol.g * 0.48f, trimCol.b * 0.48f, 0.85f) };
+            bmr.sharedMaterial = bmat;
+            bmr.sortingOrder = -9;
+
+            var crest = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            crest.name = "Kamon";
+            Collider cCol = crest.GetComponent<Collider>();
+            if (cCol != null) Destroy(cCol);
+            crest.transform.SetParent(root.transform, false);
+            crest.transform.localPosition = new Vector3(0f, height * 0.18f, -0.01f);
+            crest.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
+            float crestSize = width * 0.42f;
+            crest.transform.localScale = new Vector3(crestSize, crestSize, 1f);
+            var cmr = crest.GetComponent<MeshRenderer>();
+            var cmat = new Material(_mat) { color = new Color(0.68f, 0.62f, 0.46f, 0.88f) };
+            cmr.sharedMaterial = cmat;
+            cmr.sortingOrder = -7;
+
+            _generated.Add(root);
         }
 
         private static int ComputeDefaultSeed()

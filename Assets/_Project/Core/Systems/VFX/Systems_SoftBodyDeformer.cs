@@ -7,6 +7,7 @@ namespace PoSumo
     /// Simulates a 12-node damped spring-mass elastic ring wrapped around a fighter's torso:
     ///   - Compresses and ripples along the contact normal on `Sensor_Impact.AnyImpact`
     ///   - Bulges radially with joint torque exertion (`JointLoad01`)
+    ///   - Feeds live displacements directly into `Systems_SkinnedBodyVisual` via SampleDisplacement()
     /// Strictly visual (zero `Physics2D` bodies or colliders), so no ONNX policy is affected.
     public sealed class Systems_SoftBodyDeformer : MonoBehaviour
     {
@@ -24,10 +25,13 @@ namespace PoSumo
         private readonly Vector2[] _disp = new Vector2[NODE_COUNT];
         private readonly Vector2[] _vel = new Vector2[NODE_COUNT];
         private readonly Vector3[] _verts = new Vector3[NODE_COUNT + 1];
+        private readonly Vector2[] _uvs = new Vector2[NODE_COUNT + 1];
         private readonly int[] _tris = new int[NODE_COUNT * 3];
 
         private Mesh _mesh;
         private MeshRenderer _renderer;
+        private Material _material;
+        private bool _drivenBySkinnedBody;
 
         public float PeakDisplacement { get; private set; }
 
@@ -44,6 +48,18 @@ namespace PoSumo
                 return;
             }
 
+            // If a unified lit skinned mesh exists for this fighter, it consumes our
+            // live XPBD displacements directly so sweat/rim/normals deform with the tissue.
+            Systems_SkinnedBodyVisual[] visuals = FindObjectsByType<Systems_SkinnedBodyVisual>();
+            for (int i = 0; i < visuals.Length; i++)
+            {
+                if (visuals[i] != null && visuals[i].body == body)
+                {
+                    _drivenBySkinnedBody = true;
+                    break;
+                }
+            }
+
             var go = new GameObject("SoftBodyBelly");
             go.transform.SetParent(transform, false);
             var mf = go.AddComponent<MeshFilter>();
@@ -52,23 +68,35 @@ namespace PoSumo
             _mesh = new Mesh { name = "PoSumo_SoftBody2D" };
             _mesh.MarkDynamic();
 
+            _uvs[0] = new Vector2(0.5f, 0.5f);
             for (int i = 0; i < NODE_COUNT; i++)
             {
+                float ang = i * (2f * Mathf.PI / NODE_COUNT);
+                _uvs[i + 1] = new Vector2(0.5f + 0.5f * Mathf.Cos(ang), 0.5f + 0.5f * Mathf.Sin(ang));
                 int next = (i + 1) % NODE_COUNT;
                 _tris[i * 3] = 0;
                 _tris[i * 3 + 1] = i + 1;
                 _tris[i * 3 + 2] = next + 1;
             }
             _mesh.vertices = _verts;
+            _mesh.uv = _uvs;
             _mesh.triangles = _tris;
             mf.sharedMesh = _mesh;
 
-            Shader sh = Shader.Find("Sprites/Default");
-            var mat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
-            Color c = body.teamColorOverride ?? body.teamColor;
-            mat.color = new Color(c.r, c.g, c.b, 0.28f);
-            _renderer.sharedMaterial = mat;
-            _renderer.sortingOrder = 3;
+            if (body.BodyMaterial != null)
+            {
+                _material = new Material(body.BodyMaterial);
+            }
+            else
+            {
+                Shader sh = Shader.Find("Sprites/Default");
+                _material = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+            }
+            Color c = body.PartBaseColor(0);
+            float alpha = _drivenBySkinnedBody ? 0.14f : 0.42f;
+            _material.color = new Color(c.r, c.g, c.b, alpha);
+            _renderer.sharedMaterial = _material;
+            _renderer.sortingOrder = 1;
         }
 
         private void OnImpact(Sensor_Impact reporter, Collision2D collision)
@@ -86,7 +114,9 @@ namespace PoSumo
         {
             if (body == null || body.Torso == null) return;
             Vector2 center = body.Torso.position;
-            Vector2 dir = (worldPoint - center).normalized;
+            Vector2 dir = (worldPoint - center).sqrMagnitude > 1e-6f
+                ? (worldPoint - center).normalized
+                : (normal.sqrMagnitude > 1e-6f ? -normal.normalized : Vector2.right);
 
             for (int i = 0; i < NODE_COUNT; i++)
             {
@@ -97,6 +127,20 @@ namespace PoSumo
                 float perpWave = 1f - align;
                 _vel[i] += (-nodeDir * (align * strength * 2.2f)) + (nodeDir * (perpWave * strength * 0.45f));
             }
+        }
+
+        /// Samples the interpolated XPBD displacement along a torso height [0..1] and side (-1 left, +1 right).
+        public Vector2 SampleDisplacement(float normalizedHeight01, float sideSign)
+        {
+            float y = Mathf.Lerp(-0.85f, 0.85f, Mathf.Clamp01(normalizedHeight01));
+            float x = sideSign >= 0f ? 1f : -1f;
+            float angle = Mathf.Atan2(y, x);
+            if (angle < 0f) angle += 2f * Mathf.PI;
+            float fIdx = angle / (2f * Mathf.PI) * NODE_COUNT;
+            int i0 = Mathf.FloorToInt(fIdx) % NODE_COUNT;
+            int i1 = (i0 + 1) % NODE_COUNT;
+            float frac = fIdx - Mathf.Floor(fIdx);
+            return Vector2.Lerp(_disp[i0], _disp[i1], frac);
         }
 
         /// Steps the 12-node XPBD/spring-mass tissue ring forward by dt seconds.
@@ -163,6 +207,7 @@ namespace PoSumo
         private void OnDestroy()
         {
             if (_mesh != null) Destroy(_mesh);
+            if (_material != null) Destroy(_material);
         }
     }
 }

@@ -36,7 +36,7 @@ MonoBehaviour:
   roundTimeoutSeconds: 0
   betweenRoundsPause: 2.5
   graceSeconds: 0.4
-  gibLosesRound: 1
+  gibLosesRound: 0
   ringOutOnFloorContact: 1
   touchDownLoses: 1
   tachiaiStart: 1
@@ -48,14 +48,14 @@ MonoBehaviour:
   tawaraHeight: 0.05
   knockoutsToLoseMatch: 0
   knockoutAnnounceSeconds: 2.2
-  roundFatigueCarry: 0
+  roundFatigueCarry: 0.3
   regionRedAt: 2.5
   detachAtRedMultiple: 10
   headDetachAtRedMultiple: 1.2
   regionDamageRefractory: 0.15
-  allowDetach: 1
+  allowDetach: 0
   limbDetachChance: 0.5
-  allowGib: 1
+  allowGib: 0
   gibSpeed: 11
   gibChance: 0.01
   bloodOnHits: 1
@@ -99,3 +99,6 @@ MonoBehaviour:
   enableArenaMutators: 0
   enableBiometrics: 1
   enableActionLog: 1
+  enableEnhancedGrappling: 1
+  stalemateFatigueBoost: 0.35
+  enableMattaFalseStart: 1

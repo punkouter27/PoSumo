@@ -139,6 +139,25 @@ namespace PoSumo
 
         public bool HasSpecialistFor(PolicyPhase phase) => GetSpecialistModel(phase) != null;
 
+        /// Binds specialist ONNX policies for discrete non-blending hand-overs.
+        public void AssignSpecialists(
+            Unity.InferenceEngine.ModelAsset tachiai,
+            Unity.InferenceEngine.ModelAsset fight,
+            Unity.InferenceEngine.ModelAsset edgeDefense,
+            Unity.InferenceEngine.ModelAsset recovery,
+            bool enable = true)
+        {
+            tachiaiModel = tachiai;
+            fightModel = fight;
+            edgeDefenseModel = edgeDefense;
+            recoveryModel = recovery;
+            enableSpecialistHandover = enable && HasAnySpecialist();
+        }
+
+        /// Returns true when at least one phase-specialist model is assigned and ready.
+        public bool HasAnySpecialist() =>
+            tachiaiModel != null || fightModel != null || edgeDefenseModel != null || recoveryModel != null;
+
         /// Pure, deterministic, zero-allocation phase hand-over evaluator.
         public static PolicyPhase EvaluatePhase(PolicyPhase current, in PolicyTelemetry t, float elapsedInPhase)
         {

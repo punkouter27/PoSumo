@@ -34,13 +34,13 @@ namespace PoSumo
         public float surfaceFriction = 0.55f;
 
         [Tooltip("Width in metres of the low-friction tawara band at each rim. A fighter driven onto the bales loses grip and slides out instead of planting — which is what the bales physically do. 0 disables the band.\n\nSystems_SumoMatchManager reads this asset too (since 2026-10-04) and writes the band onto the training arena, so game and training share the one value; its own serialized copy is only the fallback for a scene with no tuning asset. The asset ships 1.2; this code default is the old 0.7 and only applies when no tuning asset is assigned.")]
-        public float tawaraBandWidth = 0.7f;
+        public float tawaraBandWidth = 0.2f;
 
         [Tooltip("Friction inside the tawara band. Deliberately slick so 'almost out' becomes 'out'.")]
-        public float tawaraFriction = 0.18f;
+        public float tawaraFriction = 1f;
 
         [Tooltip("Seconds into a round before the ring starts closing in. 0 disables the shrinking ring entirely.\n\nMEASURED REASON: a 14-round tournament finished 57% on a timeout decision and 7% on a timeout draw — 64% settled by the clock — against a single ring-out. The [ROUND] logs show why: at the bell the fighters are bunched within ~2 m of the centre, so nobody is anywhere near an edge. They lock up in the middle and grind. A shrinking ring converts a stalemate into the sport's own win condition instead of handing it to a judge.\n\nThe machinery is not new: Systems_SumoArena.SetPlatformHalfWidth already resizes the platform collider and the walk-in has always used it. Ring-out detection needs no change either, because OutOfRing is purely vertical — it fires when a foot drops below the mat surface, so withdrawing the floor is detected for free.")]
-        public float shrinkStartSeconds = 8f;
+        public float shrinkStartSeconds = 0f;
 
         [Tooltip("Half-width the ring closes to by the time the round clock expires. Reached by a linear contraction from ringHalfWidth starting at shrinkStartSeconds.\n\n1.8 m leaves a mat about two body-widths across at the bell: tight enough that a grapple in the middle runs out of floor, wide enough that it is still wrestling rather than a coin toss. Set equal to ringHalfWidth to disable the contraction while keeping the timer.")]
         public float shrinkToHalfWidth = 1.8f;
@@ -89,7 +89,7 @@ namespace PoSumo
         // the only losing condition; the shrinking mat (shrinkSeconds) is what
         // ends a stalemate, squeezing a fighter who stays down off the edge.
         [Tooltip("A fighter that loses all four limbs to a single blow loses the round instantly.\n\nGAME-ONLY: Systems_SumoMatchManager has no equivalent, so no brain has trained against it. Safe for the same reason the rest are — the victim is a limbless torso and could not have continued.\n\nTurning this OFF does not let a gibbed fighter keep going: the shrinking mat squeezes it off the edge instead. The only difference is the wait.\n\nHow often it fires is set on Systems_BodyDamage (gibSpeed / gibChance), not here.")]
-        public bool gibLosesRound = true;
+        public bool gibLosesRound = false;
         [Tooltip("THE RING-OUT RULE (2026-08-26). ON: a fighter is out when ANY body part touches the arena floor below the dohyo — a static contact more than 0.3 m under the mat top (Sensor_FloorContact on every part, feet and head included). Feet dipping over the edge no longer end the round by themselves — they cut the motors so the fall plays out (see GoLimp) — and the torso backstop is 2 m below the floor. OFF: the old rule, a foot below footOffMatY.\n\nIt was 'the HEAD only' for one afternoon and a bracket stalled forever on two limp fighters resting on each other with neither head down; any-part was chosen to replace it.\n\nBoth referees carry this; Systems_SumoMatchManager.ringOutOnFloorContact must stay equal.")]
         [UnityEngine.Serialization.FormerlySerializedAs("ringOutOnHeadFloor")]
         public bool ringOutOnFloorContact = true;
@@ -102,19 +102,27 @@ namespace PoSumo
         [Tooltip("BELT GRIPS. ON: a forearm that touches the opponent's pelvis pins itself there (Sensor_BeltGrip) until the pull exceeds its break force. Automatic — no grip action or observation, so the 13-action / 51-slot contract is unchanged. Read by both referees.")]
         public bool beltGrips = true;
         [Tooltip("THE DIVE. Chance per second, while one fighter has the other within 0.9 m of the rim and 1.5 m away, that he launches his whole body at him (Systems_Dive). 0 disables it. A gamble under touchDownLoses: the diver lands on the clay. Read by both referees.")]
-        public float diveChancePerSecond = 0.35f;
+        public float diveChancePerSecond = 0f;
         [Tooltip("Launch speed of a dive, m/s, applied to every part of the diver. Both referees.")]
         public float diveSpeed = 3.5f;
         [Tooltip("Head knockouts (motors cut, knockback, the heavy KO wound). OFF for real sumo: a head clash is not a finish. Blood does NOT depend on this any more — see bloodOnHits.")]
         public bool allowKnockout = false;
         [Tooltip("How far the tawara bale stands proud of the clay, in metres. With tawaraFriction near 1 and a narrow tawaraBandWidth this is a real bale a heel can brace against; at 0.005 with a slick wide band it is the old slide-out strip. Read by both referees.")]
-        public float tawaraHeight = 0.005f;
+        public float tawaraHeight = 0.05f;
         [Tooltip("Head knockouts one fighter can suffer before losing the whole match on the spot — boxing's three-knockdown rule. 0 disables it. GAME-ONLY: Systems_SumoMatchManager has no equivalent, so the brains never train against it; it is a spectacle rule layered on top of the sumo rules, not one of them.")]
         public int knockoutsToLoseMatch = 3;
         [Tooltip("Realtime seconds between the deciding knockout and the result card. Must outlast Systems_MatchPresentation.koSlowMoRealSeconds or the card cuts off the slow-motion replay of the hit that ended it.")]
         public float knockoutAnnounceSeconds = 2.2f;
         [Tooltip("Fraction of each joint's END-OF-ROUND fatigue a fighter carries into the next round of the SAME match. 0 = today's behaviour: every round opens on fresh legs. 1 = no rest at all between rounds.\n\nGAME-ONLY, and it must stay that way. Systems_SumoMatchManager never sets it, so a training episode still opens at zero fatigue — carrying it across an ML-Agents episode boundary would make an episode's difficulty depend on how hard the previous one was fought, which is the hidden non-stationary term Agent_BipedBody.ResetPose exists to prevent. It never crosses a MATCH either: a rematch and every bracket bout start fresh.\n\nNo brain has trained against a round that opens tired, but every shipped brain observes stamina (the +1 slot), so the state is at least visible to the policy. Above 0 this changes who wins later rounds — measure with MatchTestHarness before shipping a value.")]
-        [Range(0f, 1f)] public float roundFatigueCarry = 0f;
+        [Range(0f, 1f)] public float roundFatigueCarry = 0.30f;
+
+        [Header("Realism Simulation")]
+        [Tooltip("Enable fatigue-scaled grip break forces, inside/outside belt leverage (morozashi), and arm-control grips.")]
+        public bool enableEnhancedGrappling = true;
+        [Tooltip("Extra fatigue accumulation rate after 12 s when the shrinking ring is off, resolving stalemates via exhaustion instead of a cliff.")]
+        [Range(0f, 2f)] public float stalemateFatigueBoost = 0.35f;
+        [Tooltip("Enable optional tachiai false-start (matta) check in the final 0.35 s of countdown, capped at one restart per round.")]
+        public bool enableMattaFalseStart = true;
 
         // Systems_BodyDamage's designer-facing dials. They lived only on the
         // component until 2026-10-04, and that component is spawned fresh per
@@ -134,11 +142,11 @@ namespace PoSumo
         [Tooltip("Minimum seconds between damage applications to the SAME region. Turns limb damage from a contact-count process into a time process; 0 restores unlimited accumulation.")]
         public float regionDamageRefractory = 0.15f;
         [Tooltip("Master switch for limb loss and decapitation. OFF leaves bruising, the mannequin colouring and the head KO intact. The player's REALISTIC MODE setting forces this off for a bout regardless of the value here.")]
-        public bool allowDetach = true;
+        public bool allowDetach = false;
         [Tooltip("Probability that an arm or leg actually comes off once it has reached the detach gate. Rolled ONCE per limb and remembered for the tournament. The head is exempt.")]
         [Range(0f, 1f)] public float limbDetachChance = 0.5f;
         [Tooltip("Master switch for the gib (all four limbs and the head on one blow). Independent of allowDetach. REALISTIC MODE forces it off too.")]
-        public bool allowGib = true;
+        public bool allowGib = false;
         [Tooltip("Impact speed at or above which a hit is ELIGIBLE to gib. Above Systems_BodyDamage.koSpeed (7.5) on purpose.")]
         public float gibSpeed = 11f;
         [Tooltip("Probability that a hit at or above gibSpeed gibs. 1% of QUALIFYING hits, not of all contacts.")]
@@ -201,7 +209,7 @@ namespace PoSumo
         [Tooltip("Bruise decals where a fighter is hit, plus the bloody head KO. Presentation only — no referee reads it.")]
         public bool enableBodyDamage = true;
         [Tooltip("Punches and kicks drive the man they land on backwards, and a good one launches him. GAME-ONLY: the training referee has no equivalent, so no brain has fought against it. Turning this on changes who wins rounds — a launched fighter can be knocked clean off the mat.")]
-        public bool enableStrikeImpulse = true;
+        public bool enableStrikeImpulse = false;
 
         [Tooltip("Announce the winning technique (kimarite) after every round. Read-only with respect to the fight — it names the finish, it does not decide it.")]
         public bool enableKimarite = true;

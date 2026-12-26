@@ -100,23 +100,29 @@ namespace PoSumo
         private static readonly int DetailScaleId = Shader.PropertyToID("_DetailScale");
         private static readonly int BackLightId = Shader.PropertyToID("_BackLight");
         private static readonly int NormalProcId = Shader.PropertyToID("_NormalProc");
+        private static readonly int ExertionId = Shader.PropertyToID("_Exertion");
 
         private Material _material;
         private Systems_GameMatchManager _manager;
+        private ParticleSystem _sweatParticles;
         private bool _hasSweat;
         private bool _hasDirt;
         private bool _hasWet;
         private bool _hasFlash;
+        private bool _hasExertion;
 
         private float _sweat;
         private float _dirt;
         private float _wet;
         private float _flash;
+        private float _exertion;
         private float _fatigueWet;
         private float _writtenSweat = -1f;
         private float _writtenDirt = -1f;
         private float _writtenWet = -1f;
         private float _writtenFlash = -1f;
+        private float _writtenExertion = -1f;
+        private float _nextSweatBurstTime;
 
         private void Start()
         {
@@ -150,11 +156,13 @@ namespace PoSumo
             _hasDirt = _material.HasProperty(DirtId);
             _hasWet = _material.HasProperty(WetId);
             _hasFlash = _material.HasProperty(FlashId);
-            if (!_hasSweat && !_hasDirt && !_hasWet && !_hasFlash)
+            _hasExertion = _material.HasProperty(ExertionId);
+            if (!_hasSweat && !_hasDirt && !_hasWet && !_hasFlash && !_hasExertion)
             {
                 enabled = false;
                 return;
             }
+            BuildSweatParticles();
 
             // Muscle detail and back light are a LOOK, not a state — they never
             // change during a bout, so they are written once here rather than
@@ -217,7 +225,38 @@ namespace PoSumo
             _dirt = 0f;
             _wet = 0f;
             _flash = 0f;
+            _exertion = 0f;
             _fatigueWet = 0f;
+        }
+
+        private void BuildSweatParticles()
+        {
+            var go = new GameObject("SweatSpray");
+            go.transform.SetParent(transform, false);
+            _sweatParticles = go.AddComponent<ParticleSystem>();
+            var main = _sweatParticles.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.28f, 0.55f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(0.9f, 2.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.018f, 0.036f);
+            main.startColor = new Color(0.92f, 0.96f, 1f, 0.68f);
+            main.gravityModifier = 0.95f;
+            main.maxParticles = 48;
+            var emission = _sweatParticles.emission;
+            emission.enabled = false;
+            var rend = go.GetComponent<ParticleSystemRenderer>();
+            Shader sh = Shader.Find("Sprites/Default");
+            if (sh != null) rend.sharedMaterial = new Material(sh);
+            rend.sortingOrder = 6;
+        }
+
+        private void EmitSweatBurst(Vector2 worldPos, int count)
+        {
+            if (_sweatParticles == null || _sweat < 0.15f) return;
+            _sweatParticles.transform.position = new Vector3(worldPos.x, worldPos.y, -0.04f);
+            _sweatParticles.Emit(count);
         }
 
         /// Two separate consequences of one contact, and they deliberately do NOT
@@ -253,6 +292,10 @@ namespace PoSumo
             }
             if (collision.collider.GetComponentInParent<Agent_BipedBody>() != null)
             {
+                if (speed > 3.5f && collision.contactCount > 0)
+                {
+                    EmitSweatBurst(collision.GetContact(0).point, 5);
+                }
                 return;
             }
             _dirt = Mathf.Min(maxDirt, _dirt + (speed - dirtMinSpeed) * dirtPerImpactSpeed);
@@ -313,6 +356,33 @@ namespace PoSumo
             {
                 _material.SetFloat(FlashId, _flash);
                 _writtenFlash = _flash;
+            }
+
+            // Compute exertion flush from mean powered joint load + fatigue.
+            float loadSum = 0f;
+            int powered = Agent_Biped.MotorCount;
+            for (int j = 0; j < powered; j++) loadSum += body.JointLoad01(j);
+            float targetExertion = Mathf.Clamp01((loadSum / Mathf.Max(1, powered)) * 0.85f + fatigue * 0.45f);
+            _exertion = Mathf.MoveTowards(_exertion, targetExertion, 1.8f * Time.deltaTime);
+            if (_hasExertion && Mathf.Abs(_exertion - _writtenExertion) > WRITE_EPSILON)
+            {
+                _material.SetFloat(ExertionId, _exertion);
+                _writtenExertion = _exertion;
+            }
+
+            // Fling fine sweat droplets from rapidly whipping limbs when already sweaty.
+            if (_sweat > 0.15f && Time.time >= _nextSweatBurstTime && body.Parts != null)
+            {
+                for (int p = 10; p <= 13 && p < body.Parts.Length; p++)
+                {
+                    Rigidbody2D rb = body.Parts[p];
+                    if (rb != null && Mathf.Abs(rb.angularVelocity) > 380f)
+                    {
+                        EmitSweatBurst(rb.position, 2);
+                        _nextSweatBurstTime = Time.time + 0.18f;
+                        break;
+                    }
+                }
             }
         }
 

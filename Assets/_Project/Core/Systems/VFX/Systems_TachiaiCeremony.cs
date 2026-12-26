@@ -65,6 +65,13 @@ namespace PoSumo
         private float _releaseTime;
         private float _reactionA, _reactionB;
 
+        // Visual-only background gyoji referee & shio-maki salt throw particles.
+        private Transform _gyojiRoot;
+        private Transform _gyojiGunbai;
+        private ParticleSystem _saltParticles;
+        private float _gunbaiTargetAngle;
+        private float _gyojiX;
+
         /// True while the ceremony is steering the camera.
         public bool OwnsCamera => _director != null && _director.state == PlayState.Playing;
 
@@ -91,6 +98,8 @@ namespace PoSumo
         private void OnDestroy()
         {
             if (_timeline != null) Destroy(_timeline);
+            if (_gyojiRoot != null) Destroy(_gyojiRoot.gameObject);
+            if (_saltParticles != null) Destroy(_saltParticles.gameObject);
         }
 
         /// Starts the face-off over a countdown of `seconds`. Called by the referee
@@ -100,6 +109,9 @@ namespace PoSumo
         {
             if (seconds <= 0f) return;
             EnsureBuilt(seconds);
+            EnsureGyojiAndSalt();
+            EmitSaltThrow();
+            _gunbaiTargetAngle = 0f;
             _beatIssued = false;
             _timing = false;
             _armed = true;
@@ -161,6 +173,126 @@ namespace PoSumo
             {
                 _readout.style.display = DisplayStyle.None;
             }
+            UpdateGyoji();
+        }
+
+        private void EnsureGyojiAndSalt()
+        {
+            if (_gyojiRoot != null || _manager == null) return;
+            Vector3 home = _manager.transform.position;
+            Material lit = Systems_ArenaLighting.LitSpriteMaterial();
+            _gyojiX = home.x;
+
+            var root = new GameObject("GyojiReferee");
+            root.transform.SetParent(transform, false);
+            root.transform.position = new Vector3(home.x, home.y + 0.04f, 0.05f);
+            _gyojiRoot = root.transform;
+
+            var robe = new GameObject("Robe");
+            robe.transform.SetParent(_gyojiRoot, false);
+            robe.transform.localPosition = new Vector3(0f, 0.52f, 0f);
+            robe.transform.localScale = new Vector3(0.40f, 0.82f, 1f);
+            var rsr = robe.AddComponent<SpriteRenderer>();
+            rsr.sprite = Agent_BipedBody.CircleSprite();
+            rsr.color = new Color(0.28f, 0.24f, 0.34f, 0.92f);
+            rsr.sortingOrder = -4;
+            if (lit != null) rsr.sharedMaterial = lit;
+
+            var head = new GameObject("Head");
+            head.transform.SetParent(_gyojiRoot, false);
+            head.transform.localPosition = new Vector3(0f, 1.02f, 0f);
+            head.transform.localScale = new Vector3(0.20f, 0.21f, 1f);
+            var hsr = head.AddComponent<SpriteRenderer>();
+            hsr.sprite = Agent_BipedBody.CircleSprite();
+            hsr.color = new Color(0.76f, 0.62f, 0.50f, 0.95f);
+            hsr.sortingOrder = -4;
+            if (lit != null) hsr.sharedMaterial = lit;
+
+            var eboshi = new GameObject("EboshiCap");
+            eboshi.transform.SetParent(_gyojiRoot, false);
+            eboshi.transform.localPosition = new Vector3(0f, 1.18f, 0f);
+            eboshi.transform.localScale = new Vector3(0.14f, 0.19f, 1f);
+            var esr = eboshi.AddComponent<SpriteRenderer>();
+            esr.sprite = Agent_BipedBody.BoxSprite();
+            esr.color = new Color(0.14f, 0.13f, 0.15f, 0.95f);
+            esr.sortingOrder = -4;
+            if (lit != null) esr.sharedMaterial = lit;
+
+            var fanPivot = new GameObject("GunbaiFan");
+            fanPivot.transform.SetParent(_gyojiRoot, false);
+            fanPivot.transform.localPosition = new Vector3(-0.14f, 0.78f, -0.01f);
+            _gyojiGunbai = fanPivot.transform;
+            var fanBlade = new GameObject("Blade");
+            fanBlade.transform.SetParent(fanPivot.transform, false);
+            fanBlade.transform.localPosition = new Vector3(0f, 0.18f, 0f);
+            fanBlade.transform.localScale = new Vector3(0.18f, 0.24f, 1f);
+            var fsr = fanBlade.AddComponent<SpriteRenderer>();
+            fsr.sprite = Agent_BipedBody.CircleSprite();
+            fsr.color = new Color(0.72f, 0.56f, 0.24f, 0.95f);
+            fsr.sortingOrder = -3;
+            if (lit != null) fsr.sharedMaterial = lit;
+
+            var sgo = new GameObject("ShioMakiSalt");
+            sgo.transform.SetParent(transform, false);
+            _saltParticles = sgo.AddComponent<ParticleSystem>();
+            var main = _saltParticles.main;
+            main.playOnAwake = false;
+            main.loop = false;
+            main.simulationSpace = ParticleSystemSimulationSpace.World;
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.55f, 1.0f);
+            main.startSpeed = new ParticleSystem.MinMaxCurve(1.8f, 3.6f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.025f, 0.048f);
+            main.startColor = new Color(0.97f, 0.97f, 0.99f, 0.90f);
+            main.gravityModifier = 0.85f;
+            main.maxParticles = 64;
+            var emission = _saltParticles.emission;
+            emission.enabled = false;
+            var rend = sgo.GetComponent<ParticleSystemRenderer>();
+            Shader sh = Shader.Find("Sprites/Default");
+            if (sh != null) rend.sharedMaterial = new Material(sh);
+            rend.sortingOrder = 6;
+        }
+
+        private void EmitSaltThrow()
+        {
+            if (_saltParticles == null || _manager == null) return;
+            if (_manager.wrestlerA != null && _manager.wrestlerA.Torso != null)
+            {
+                Vector2 p = _manager.wrestlerA.Torso.position + new Vector2(0.1f, 0.35f);
+                _saltParticles.transform.position = new Vector3(p.x, p.y, -0.02f);
+                _saltParticles.Emit(18);
+            }
+            if (_manager.wrestlerB != null && _manager.wrestlerB.Torso != null)
+            {
+                Vector2 p = _manager.wrestlerB.Torso.position + new Vector2(-0.1f, 0.35f);
+                _saltParticles.transform.position = new Vector3(p.x, p.y, -0.02f);
+                _saltParticles.Emit(18);
+            }
+        }
+
+        private void UpdateGyoji()
+        {
+            if (_gyojiRoot == null || _manager == null) return;
+            float homeX = _manager.transform.position.x;
+            float half = Mathf.Max(0.8f, _manager.CurrentRingHalfWidth - 0.35f);
+            if (_manager.wrestlerA != null && _manager.wrestlerB != null)
+            {
+                // Stand visibly to the side of the clinch (never hidden directly behind both wrestlers' legs).
+                float midX = (_manager.wrestlerA.TorsoX + _manager.wrestlerB.TorsoX) * 0.5f;
+                float sideOffset = midX >= homeX ? -1.45f : 1.45f;
+                float targetX = Mathf.Clamp(midX + sideOffset, homeX - half, homeX + half);
+                _gyojiX = Mathf.Lerp(_gyojiX, targetX, Time.deltaTime * 2.5f);
+            }
+            Vector3 pos = _gyojiRoot.position;
+            pos.x = _gyojiX;
+            pos.y = _manager.transform.position.y + 0.14f;
+            _gyojiRoot.position = pos;
+
+            if (_gyojiGunbai != null)
+            {
+                Quaternion targetRot = Quaternion.Euler(0f, 0f, _gunbaiTargetAngle);
+                _gyojiGunbai.localRotation = Quaternion.Slerp(_gyojiGunbai.localRotation, targetRot, Time.deltaTime * 8f);
+            }
         }
 
         private void FixedUpdate()
@@ -176,6 +308,7 @@ namespace PoSumo
                 _timing = true;
                 _releaseTime = Time.fixedTime;
                 _reactionA = _reactionB = -1f;
+                _gunbaiTargetAngle = -140f; // Hakkeyoi fan drop
             }
             if (!_timing) return;
 
@@ -231,6 +364,14 @@ namespace PoSumo
         private void OnRoundEnded(Agent_Biped winner, Agent_Biped loser)
         {
             _timing = false;
+            if (winner != null && _manager != null)
+            {
+                _gunbaiTargetAngle = winner == _manager.wrestlerA ? 68f : -68f; // Point gunbai to victor
+            }
+            else
+            {
+                _gunbaiTargetAngle = 0f;
+            }
             StopCeremony();
         }
 

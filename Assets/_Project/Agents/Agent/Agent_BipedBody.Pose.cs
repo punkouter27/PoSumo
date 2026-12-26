@@ -51,6 +51,13 @@ namespace PoSumo
                 Parts[partIndex].linearVelocity = Vector2.zero;
                 Parts[partIndex].angularVelocity = 0f;
             }
+            if (HeadRigidbody != null)
+            {
+                HeadRigidbody.transform.localPosition = _initialHeadLocalPos;
+                HeadRigidbody.transform.localRotation = _initialHeadLocalRot;
+                HeadRigidbody.linearVelocity = Vector2.zero;
+                HeadRigidbody.angularVelocity = 0f;
+            }
             ReleaseGrips();
             if (startCrouched) ApplyCrouch();
             // Tiny random kick on the thighs so left/right symmetry breaks.
@@ -99,6 +106,46 @@ namespace PoSumo
             {
                 EnsureGrips();
                 return _grips != null && _grips.Length > 1 && _grips[1] != null && _grips[1].IsHolding;
+            }
+        }
+
+        public bool IsHoldingArmGrip
+        {
+            get
+            {
+                EnsureGrips();
+                if (_grips == null) return false;
+                for (int i = 0; i < _grips.Length; i++)
+                {
+                    if (_grips[i] != null && _grips[i].IsHolding && _grips[i].ActiveGripKind == Sensor_BeltGrip.GripKind.ArmControl)
+                        return true;
+                }
+                return false;
+            }
+        }
+
+        public bool HasInsideBeltGrip
+        {
+            get
+            {
+                EnsureGrips();
+                if (_grips == null) return false;
+                for (int i = 0; i < _grips.Length; i++)
+                {
+                    if (_grips[i] != null && _grips[i].IsHolding && _grips[i].ActiveGripKind == Sensor_BeltGrip.GripKind.BeltInside)
+                        return true;
+                }
+                return false;
+            }
+        }
+
+        public void SetEnhancedGrappling(bool enabled)
+        {
+            EnsureGrips();
+            if (_grips == null) return;
+            for (int i = 0; i < _grips.Length; i++)
+            {
+                if (_grips[i] != null) _grips[i].enableEnhancedGrappling = enabled;
             }
         }
 
@@ -215,6 +262,10 @@ namespace PoSumo
             for (int partIndex = 0; partIndex < Parts.Length; partIndex++)
             {
                 Parts[partIndex].AddForce(launch * Parts[partIndex].mass, ForceMode2D.Impulse);
+            }
+            if (HeadRigidbody != null && HeadRigidbody.simulated)
+            {
+                HeadRigidbody.AddForce(launch * HeadRigidbody.mass, ForceMode2D.Impulse);
             }
         }
 
@@ -447,7 +498,20 @@ namespace PoSumo
             if (HeadCollider != null) HeadCollider.enabled = false;
             HeadRenderer.enabled = false;
             if (HeadMask != null) HeadMask.enabled = false;
-            Chest.mass = Mathf.Max(0.1f, Chest.mass - HEAD_MASS * SegmentMassScale("Chest"));
+            if (NeckJoint != null)
+            {
+                NeckJoint.enabled = false;
+                Destroy(NeckJoint);
+                NeckJoint = null;
+            }
+            if (HeadRigidbody != null)
+            {
+                HeadRigidbody.simulated = false;
+            }
+            else
+            {
+                Chest.mass = Mathf.Max(0.1f, Chest.mass - HEAD_MASS * SegmentMassScale("Chest"));
+            }
 
             return rb;
         }
@@ -527,6 +591,25 @@ namespace PoSumo
                 {
                     Collider2D leg = ColliderOfPart(LOWER_LEG_PARTS[l]);
                     if (leg != null) Physics2D.IgnoreCollision(trunk, leg, false);
+                }
+            }
+        }
+
+        /// Opt-in extended self-collision: forearms collide with thighs and shins,
+        /// preventing unnatural arm-through-leg clipping while leaving sagittal arm-vs-chest
+        /// and left-vs-right scissor passes untouched.
+        public void EnableExtendedSelfCollisions()
+        {
+            int[] forearms = { 11, 13 };
+            int[] legs = { 1, 2, 4, 5 };
+            for (int f = 0; f < forearms.Length; f++)
+            {
+                Collider2D fCol = ColliderOfPart(forearms[f]);
+                if (fCol == null) continue;
+                for (int l = 0; l < legs.Length; l++)
+                {
+                    Collider2D lCol = ColliderOfPart(legs[l]);
+                    if (lCol != null) Physics2D.IgnoreCollision(fCol, lCol, false);
                 }
             }
         }

@@ -233,6 +233,12 @@ namespace PoSumo
             var loserBody = loser.GetComponent<Agent_BipedBody>();
             bool grounded = loserBody != null && loser.IsDown;
 
+            bool hadBeltGrip = winnerBody != null && (winnerBody.IsHoldingBeltNear || winnerBody.IsHoldingBeltFar);
+            bool hadArmGrip = winnerBody != null && winnerBody.IsHoldingArmGrip;
+            bool winnerNearRim = Mathf.Abs(winner.TorsoX - centre) >= _manager.CurrentRingHalfWidth * 0.72f;
+            bool loserAirborne = loserBody != null && !loserBody.FootDownNear && !loserBody.FootDownFar
+                                 && loser.Torso != null && (loser.Torso.position.y - _manager.transform.position.y) > 0.85f;
+
             return new Systems_Kimarite.Input(
                 outcome,
                 Mathf.Abs(loserX),
@@ -242,7 +248,11 @@ namespace PoSumo
                 last.fromArms,
                 last.speed,
                 winnerHeight,
-                fellInward);
+                fellInward,
+                hadBeltGrip,
+                hadArmGrip,
+                winnerNearRim,
+                loserAirborne);
         }
     }
 }
