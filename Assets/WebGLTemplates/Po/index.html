@@ -7,10 +7,8 @@
     <link rel="icon" href="data:,">
     <title>{{{ PRODUCT_NAME }}}</title>
     <style>
-      /* PoSumo's page. The chrome (name, fullscreen, /diag gear, version) is drawn
-         ONCE, here, outside the canvas: a 44px top bar and a 20px footer. The canvas
-         fills everything between them at any aspect - landscape or portrait - and
-         the game's UI Toolkit panel scales to it (GamePanelSettings, Expand mode). */
+      /* PoSumo's page. Outer HTML chrome (name, fullscreen, /diag status pill, version)
+         stays outside the canvas so the Unity UI Toolkit panel fills cleanly at any aspect. */
       :root { --bg: #0b0f17; --surface: #121826; --text: #e6e9f2; --muted: #9aa3b5; --accent: #6366f1; --line: #232c3f; }
       html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text); overflow: hidden;
                    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
@@ -20,12 +18,13 @@
       #po-bar h1 { margin: 0; font-size: 15px; line-height: 1; }
       #po-bar a.po-brand { color: var(--text); text-decoration: none; font-weight: 600; font-size: 15px; letter-spacing: 0.02em; }
       #po-bar .po-actions { display: flex; gap: 6px; align-items: center; }
-      #po-bar .po-btn { width: 44px; height: 44px; display: inline-grid; place-items: center; border-radius: 8px;
+      #po-bar .po-btn { min-width: 44px; height: 40px; padding: 0 10px; display: inline-grid; place-items: center; border-radius: 8px;
                         border: 1px solid var(--line); background: var(--bg); color: var(--text); text-decoration: none;
-                        font: 18px/1 system-ui, sans-serif; cursor: pointer; padding: 0;
+                        font: 600 15px/1 system-ui, sans-serif; cursor: pointer;
                         transition: transform 140ms cubic-bezier(0.22, 1, 0.36, 1), opacity 140ms ease, border-color 140ms ease;
                         will-change: transform, opacity; }
-      #po-bar .po-btn:hover { transform: translateY(-1px) scale(1.03); border-color: var(--accent); }
+      #po-bar .po-btn-diag { min-width: 52px; font-size: 11px; font-weight: 700; letter-spacing: 0.08em; color: var(--muted); }
+      #po-bar .po-btn:hover { transform: translateY(-1px) scale(1.03); border-color: var(--accent); color: var(--text); }
       #po-bar .po-btn:active { transform: scale(0.96); opacity: 0.88; }
       #po-bar .po-btn:focus-visible { border-color: var(--accent); outline: 2px solid var(--accent); outline-offset: 2px; }
       #frame { position: relative; flex: 1 1 auto; min-height: 0; }
@@ -38,15 +37,18 @@
                  will-change: opacity, transform; }
       #loading.is-hidden { opacity: 0; transform: translateY(-8px) scale(0.98); pointer-events: none; }
       #bar { width: min(60%, 360px); height: 6px; border-radius: 3px; background: var(--surface); overflow: hidden; }
-      /* GPU-composited progress via scaleX — zero layout reflow on every loader tick. */
       #fill { width: 100%; height: 100%; background: var(--accent); transform-origin: left center;
               transform: scaleX(0); will-change: transform; }
-      #error { position: absolute; left: 8%; right: 8%; bottom: 8%; display: none; padding: 12px; border-radius: 6px;
-               background: #5a1a1a; color: #fff; font-size: 13px; line-height: 1.4; }
+      #error { position: absolute; left: 8%; right: 8%; bottom: 8%; display: none; padding: 14px 16px; border-radius: 8px;
+               background: #5a1a1a; border: 1px solid #8a2c2c; color: #fff; font-size: 13px; line-height: 1.45; }
+      #error .po-retry { margin-top: 10px; min-height: 36px; padding: 0 14px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.35);
+                         background: rgba(0,0,0,0.28); color: #fff; font-weight: 700; font-size: 12px; letter-spacing: 0.06em;
+                         cursor: pointer; transition: opacity 140ms ease, transform 140ms ease; }
+      #error .po-retry:hover { opacity: 0.92; transform: translateY(-1px); }
       #po-foot { flex: 0 0 20px; display: flex; align-items: center; justify-content: flex-end; padding: 0 12px;
                  font-size: 11px; color: var(--muted); background: var(--bg); }
       @media (prefers-reduced-motion: reduce) {
-        #po-bar .po-btn, #loading { transition: none; }
+        #po-bar .po-btn, #loading, #error .po-retry { transition: none; }
       }
     </style>
   </head>
@@ -54,17 +56,14 @@
     <header id="po-bar">
       <h1><a class="po-brand" href="/">{{{ PRODUCT_NAME }}}</a></h1>
       <div class="po-actions">
-        <span style="font-size:11px;color:var(--muted);max-width:14ch;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;" title="punkouter27@gmail.com">punkouter27@gmail.com</span>
         <button class="po-btn" id="po-full" type="button" aria-label="Fullscreen" title="Fullscreen">&#x26F6;</button>
-        <a class="po-btn" href="/diag" aria-label="Settings and system status" title="System status (/diag)">&#x2699;</a>
+        <a class="po-btn po-btn-diag" href="/diag" aria-label="System status diagnostics" title="System status (/diag)">DIAG</a>
       </div>
     </header>
-    <!-- The game is the page's main content; pinch zoom stays allowed (the canvas sets touch-action: none,
-         so pinching on the game still goes to the game, not the browser). -->
     <main id="frame">
       <canvas id="unity-canvas" tabindex="-1"></canvas>
       <div id="loading"><div>{{{ PRODUCT_NAME }}}</div><div id="bar"><div id="fill"></div></div><div id="pct" style="font-size:12px;color:var(--muted);letter-spacing:0.06em;">Loading&hellip; 0%</div></div>
-      <div id="error"></div>
+      <div id="error" role="alert"><div id="error-msg"></div><button class="po-retry" type="button" onclick="location.reload()">RETRY</button></div>
     </main>
     <footer id="po-foot"><span class="po-version">v{{{ PRODUCT_VERSION }}}</span></footer>
     <script>
@@ -72,16 +71,26 @@
       var loading = document.getElementById("loading");
       var fill = document.getElementById("fill");
       var errorBox = document.getElementById("error");
+      var errorMsg = document.getElementById("error-msg");
+      var fullBtn = document.getElementById("po-full");
 
-      // Tab toggles the in-game diagnostics overlay. Keep the browser from also
-      // moving focus off the canvas (default action only; the game still sees it).
+      // Only intercept Tab while the game canvas (or body) has focus so keyboard
+      // users can still navigate the header buttons normally.
       window.addEventListener("keydown", function (e) {
-        if (e.key === "Tab") e.preventDefault();
+        if (e.key === "Tab" && (document.activeElement === canvas || document.activeElement === document.body)) {
+          e.preventDefault();
+        }
       });
 
       function showError(message) {
-        errorBox.textContent = message;
+        if (errorMsg) errorMsg.textContent = message;
         errorBox.style.display = "block";
+      }
+
+      var frame = document.getElementById("frame");
+      var canFullscreen = !!(frame && (frame.requestFullscreen || frame.webkitRequestFullscreen));
+      if (!canFullscreen && fullBtn) {
+        fullBtn.style.display = "none";
       }
 
       var buildUrl = "Build";
@@ -93,7 +102,6 @@
         companyName: {{{ JSON.stringify(COMPANY_NAME) }}},
         productName: {{{ JSON.stringify(PRODUCT_NAME) }}},
         productVersion: {{{ JSON.stringify(PRODUCT_VERSION) }}},
-        // Sharp on high-DPI screens without paying for 3x phones.
         devicePixelRatio: Math.min(window.devicePixelRatio || 1, 2),
         showBanner: function (message, type) {
           if (type === "error") showError(message);
@@ -101,16 +109,27 @@
       };
 
       var instance = null;
-      document.getElementById("po-full").addEventListener("click", function () {
-        var frame = document.getElementById("frame");
-        if (document.fullscreenElement) document.exitFullscreen();
-        else if (frame.requestFullscreen) frame.requestFullscreen();
-        else if (instance) instance.SetFullscreen(1);
-        canvas.focus();
-      });
+      if (fullBtn && canFullscreen) {
+        fullBtn.addEventListener("click", function () {
+          if (document.fullscreenElement || document.webkitFullscreenElement) {
+            if (document.exitFullscreen) document.exitFullscreen();
+            else if (document.webkitExitFullscreen) document.webkitExitFullscreen();
+          } else if (frame.requestFullscreen) {
+            frame.requestFullscreen();
+          } else if (frame.webkitRequestFullscreen) {
+            frame.webkitRequestFullscreen();
+          } else if (instance) {
+            instance.SetFullscreen(1);
+          }
+          canvas.focus();
+        });
+      }
 
       var script = document.createElement("script");
       script.src = buildUrl + "/{{{ LOADER_FILENAME }}}";
+      script.onerror = function () {
+        showError("Failed to load the WebGL loader script. Check your connection and retry.");
+      };
       script.onload = function () {
         createUnityInstance(canvas, config, function (progress) {
           var p = Math.max(0, Math.min(1, progress));

@@ -87,6 +87,17 @@ namespace PoSumo
                 {
                     Vector3 mid = 0.5f * ((Vector3)bodyA.Torso.position + (Vector3)bodyB.Torso.position);
                     PushEmitter(cam, ref count, mid + Vector3.down * 0.5f, 0.22f, 0.28f, new Color(0.95f, 0.78f, 0.54f));
+                    // Subtle warm rim bounce on fighters during high exertion clinches.
+                    float loadA = bodyA.JointLoad01(0);
+                    if (loadA > 0.6f && bodyA.Chest != null)
+                    {
+                        PushEmitter(cam, ref count, bodyA.Chest.position, 0.14f, 0.18f * loadA, bodyA.teamColor);
+                    }
+                    float loadB = bodyB.JointLoad01(0);
+                    if (loadB > 0.6f && bodyB.Chest != null)
+                    {
+                        PushEmitter(cam, ref count, bodyB.Chest.position, 0.14f, 0.18f * loadB, bodyB.teamColor);
+                    }
                 }
             }
 
@@ -95,7 +106,8 @@ namespace PoSumo
                 PushEmitter(cam, ref count, _impactWorldPos, 0.20f, _impactGlow * 0.9f, new Color(1f, 0.88f, 0.65f));
             }
 
-            Shader.SetGlobalVector(ParamsId, new Vector4(giStrength, cascadeRadius, count, 1f));
+            float scaledStrength = UseQuarterResolution ? giStrength * 0.78f : giStrength;
+            Shader.SetGlobalVector(ParamsId, new Vector4(scaledStrength, cascadeRadius, count, 1f));
             Shader.SetGlobalVectorArray(PosId, _positions);
             Shader.SetGlobalVectorArray(ColId, _colors);
         }

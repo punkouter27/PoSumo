@@ -119,5 +119,75 @@ namespace PoSumo.Tests.EditMode
             Assert.Less(Systems_BloodJets.Pressure(15f, duration), systole * 0.3f);
             Assert.AreEqual(0f, Systems_BloodJets.Pressure(duration, duration), 1e-5f);
         }
+
+        [Test]
+        public void BloodAndBodyShaders_CompileAndExposeExpectedProperties()
+        {
+            Shader wound = Shader.Find("PoSumo/BloodWound");
+            Shader droplet = Shader.Find("PoSumo/BloodDroplet");
+            Shader stream = Shader.Find("PoSumo/BloodStream");
+            Shader bodyLit = Shader.Find("PoSumo/BodyLit");
+
+            Assert.IsNotNull(wound, "PoSumo/BloodWound missing");
+            Assert.IsNotNull(droplet, "PoSumo/BloodDroplet missing");
+            Assert.IsNotNull(stream, "PoSumo/BloodStream missing");
+            Assert.IsNotNull(bodyLit, "PoSumo/BodyLit missing");
+
+            Assert.IsTrue(wound.isSupported, "PoSumo/BloodWound unsupported");
+            Assert.IsTrue(droplet.isSupported, "PoSumo/BloodDroplet unsupported");
+            Assert.IsTrue(stream.isSupported, "PoSumo/BloodStream unsupported");
+            Assert.IsTrue(bodyLit.isSupported, "PoSumo/BodyLit unsupported");
+
+            var woundMat = new Material(wound);
+            var bodyMat = new Material(bodyLit);
+            try
+            {
+                Assert.IsTrue(woundMat.HasProperty("_ThinColor"), "_ThinColor missing");
+                Assert.IsTrue(woundMat.HasProperty("_CoreColor"), "_CoreColor missing");
+                Assert.IsTrue(woundMat.HasProperty("_HaloColor"), "_HaloColor missing");
+                Assert.IsTrue(bodyMat.HasProperty("_BloodStain"), "_BloodStain missing");
+            }
+            finally
+            {
+                Object.DestroyImmediate(woundMat);
+                Object.DestroyImmediate(bodyMat);
+            }
+        }
+
+        [Test]
+        public void BodyPartMasks_HaveDisjointCustomSortingRanges()
+        {
+            var go = new GameObject("TestFighter_BloodMasks");
+            try
+            {
+                var body = go.AddComponent<Agent_BipedBody>();
+                var awake = typeof(Agent_BipedBody).GetMethod(
+                    "Awake",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                Assert.IsNotNull(awake);
+                awake.Invoke(body, null);
+
+                Assert.IsNotNull(body.ArtMasks);
+                Assert.AreEqual(body.ArtRenderers.Length, body.ArtMasks.Length);
+                for (int i = 0; i < body.ArtMasks.Length; i++)
+                {
+                    SpriteMask m = body.ArtMasks[i];
+                    SpriteRenderer r = body.ArtRenderers[i];
+                    Assert.IsNotNull(m, $"ArtMasks[{i}] null");
+                    Assert.IsTrue(m.isCustomRangeActive, $"ArtMasks[{i}] custom range off");
+                    Assert.AreEqual(r.sortingOrder, m.backSortingOrder, $"ArtMasks[{i}] back mismatch");
+                    Assert.AreEqual(r.sortingOrder + 1, m.frontSortingOrder, $"ArtMasks[{i}] front mismatch");
+                }
+
+                Assert.IsNotNull(body.HeadMask);
+                Assert.IsTrue(body.HeadMask.isCustomRangeActive, "HeadMask custom range off");
+                Assert.AreEqual(body.HeadRenderer.sortingOrder, body.HeadMask.backSortingOrder);
+                Assert.AreEqual(body.HeadRenderer.sortingOrder + 1, body.HeadMask.frontSortingOrder);
+            }
+            finally
+            {
+                Object.DestroyImmediate(go);
+            }
+        }
     }
 }

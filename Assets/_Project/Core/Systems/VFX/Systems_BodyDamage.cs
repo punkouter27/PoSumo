@@ -118,9 +118,9 @@ namespace PoSumo
         public float faceCutSpeed = 7f;
         [Tooltip("Once the head has taken this fraction of regionRedAt, ANY marking head blow opens a cut — a battered face bleeds from blows that would not split a fresh one.")]
         [Range(0f, 2f)] public float headCutAtRedFraction = 0.6f;
-        [Tooltip("Body impact speed (m/s) at or above which a blow MAY cut (see bodyCutChance). High: a sumo body takes slaps and shoves all bout and almost none of it breaks skin.")]
-        public float bodyCutSpeed = 8.5f;
-        [Range(0f, 1f)] public float bodyCutChance = 0.3f;
+        [Tooltip("Body impact speed (m/s) at or above which a blow MAY cut (see bodyCutChance). Tuned so heavy body clashes occasionally break skin.")]
+        public float bodyCutSpeed = 7.2f;
+        [Range(0f, 1f)] public float bodyCutChance = 0.38f;
         [Tooltip("Droplets thrown off a face cut. A body cut throws half.")]
         public int faceCutSpray = 8;
         [Tooltip("Chance that a spot of someone else's blood landing on a fighter is big enough to run.")]
@@ -274,6 +274,22 @@ namespace PoSumo
             public int streams;
             public bool head;
             public int drops0, drops1, drops2;
+        }
+
+        /// 0..1 aggregate blood soak on this fighter (wet wounds weighted higher
+        /// than dried marks), consumed by Systems_BodySurface to tint PoSumo/BodyLit.
+        public float BloodSoak01
+        {
+            get
+            {
+                if (_marks == null || _marks.Count == 0) return 0f;
+                float bloodSum = 0f;
+                for (int i = 0; i < _marks.Count; i++)
+                {
+                    if (_marks[i].blood) bloodSum += _marks[i].strength * (_marks[i].streams > 0 ? 1.25f : 0.65f);
+                }
+                return Mathf.Clamp01(bloodSum * 0.22f + _wet.Count * 0.06f);
+            }
         }
 
         private readonly List<WetDecal> _wet = new List<WetDecal>();
@@ -611,6 +627,19 @@ namespace PoSumo
             }
 
             ContactPoint2D contact = collision.GetContact(0);
+
+            // Clinch blood transfer: if this fighter has fresh wet wounds and collides
+            // hard with the opponent, smear/transfer blood onto the struck part.
+            if (_wet.Count > 0 && speed >= 3.0f)
+            {
+                Systems_BodyDamage otherDamage = For(other);
+                if (otherDamage != null)
+                {
+                    Rigidbody2D otherPart = collision.collider.attachedRigidbody;
+                    otherDamage.SplashAt(contact.point, otherPart);
+                }
+            }
+
             // The head is a compound collider on the CHEST rigidbody, so a head hit
             // arrives here as a Chest collision — the only way to tell is to compare
             // the struck collider against the head's own.
@@ -690,28 +719,43 @@ namespace PoSumo
         private void OpenCut(Vector3 point, int partIndex, float strength, Vector2 relativeVelocity,
                              bool headHit)
         {
-            AddMark(point, partIndex, strength, blood: true,
+            // Bias extreme-edge face impacts subtly inward toward bony facial
+            // landmarks (eyebrow ridge, cheekbone, nose bridge) so lacerations
+            // sit naturally on the portrait instead of clipping off the hair edge.
+            Vector3 cutPoint = point;
+            if (headHit && body.HeadDecalAnchor != null)
+            {
+                Vector2 local = body.HeadDecalAnchor.InverseTransformPoint(point);
+                if (local.magnitude > headDecalRadius * 0.72f)
+                {
+                    local = Vector2.Lerp(local, local.normalized * (headDecalRadius * 0.62f), 0.5f);
+                    cutPoint = body.HeadDecalAnchor.TransformPoint(local);
+                }
+            }
+
+            AddMark(cutPoint, partIndex, strength, blood: true,
                     streams: headHit ? Random.Range(2, 4) : Random.Range(1, 3));
-            Systems_DustPuff.BloodSpray(point, -relativeVelocity, headHit ? faceCutSpray : faceCutSpray / 2);
+            Systems_DustPuff.BloodSpray(cutPoint, -relativeVelocity, headHit ? faceCutSpray : faceCutSpray / 2);
             if (!headHit)
             {
                 return;
             }
 
-            for (int spatterIndex = 0; spatterIndex < 1; spatterIndex++)
+            int spatterCount = strength > 0.55f ? 2 : 1;
+            for (int spatterIndex = 0; spatterIndex < spatterCount; spatterIndex++)
             {
-                Vector3 offset = point + (Vector3)(Random.insideUnitCircle * 0.1f);
-                AddMark(offset, -1, Random.Range(0.3f, 0.6f), blood: true, countsAsDamage: false);
+                Vector3 offset = cutPoint + (Vector3)(Random.insideUnitCircle * 0.085f);
+                AddMark(offset, -1, Random.Range(0.26f, 0.52f), blood: true, countsAsDamage: false);
             }
 
-            // The nose is the first thing to go in a head clash. Centre-low on the
-            // face; the runs pass over the mouth and drip off the chin.
+            // The nose is the first thing to go in a head clash. Tight twin-nostril
+            // rivulets just below centre so they run past the lip and drip off the chin.
             if (!_nosebleed && body.HeadDecalAnchor != null)
             {
                 _nosebleed = true;
                 Vector3 nose = body.HeadDecalAnchor.TransformPoint(
-                    new Vector3(Random.Range(-0.02f, 0.02f), -0.04f, 0f));
-                AddMark(nose, -1, 0.7f, blood: true, countsAsDamage: false, streams: 2);
+                    new Vector3(Random.Range(-0.012f, 0.012f), -0.042f, 0f));
+                AddMark(nose, -1, 0.48f, blood: true, countsAsDamage: false, streams: 2);
             }
         }
 

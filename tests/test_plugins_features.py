@@ -6,11 +6,9 @@ import json
 import wave
 from pathlib import Path
 
-import analytics_dashboard
 import audio_matrix_ingest
 import generate_side_profiles
 import generate_voice_bank
-import optuna_reward_sweep
 
 
 def test_voice_bank_generator_writes_valid_wav_and_updates_manifest(tmp_path: Path) -> None:
@@ -53,37 +51,6 @@ def test_side_profile_generator_creates_naming_compliant_moods(tmp_path: Path) -
     assert summary["fightersFound"] == 1
     assert summary["writtenCount"] == 10
     assert (tmp_path / "Matt_Celebrate_5.png").read_bytes().startswith(b"\x89PNG\r\n\x1a\n")
-
-
-def test_optuna_reward_sweep_returns_valid_params_and_yaml() -> None:
-    result = optuna_reward_sweep.run_sweep(n_trials=8, seed=7)
-    assert result["trials"] == 8
-    assert result["bestScore"] > 0.0
-    assert set(result["bestParams"]) == set(optuna_reward_sweep.DEFAULT_SPACE)
-
-    yaml_text = optuna_reward_sweep.render_env_params_yaml(result["bestParams"])
-    assert "environment_parameters:" in yaml_text
-    assert "slip_penalty:" in yaml_text
-
-
-def test_analytics_dashboard_summarizes_bouts_and_renders_html(tmp_path: Path) -> None:
-    csv_path = tmp_path / "bouts_test.csv"
-    csv_path.write_text(
-        "bout,fighterA,fighterB,winner,technique,seconds\n"
-        "1,Matt,Kim,Matt,Oshidashi,6.5\n"
-        "2,Matt,Kim,Kim,Yorikiri,9.5\n"
-        "3,Matt,Nick,Matt,Oshidashi,4.0\n",
-        encoding="utf-8",
-    )
-    bouts = analytics_dashboard.load_bouts(tmp_path)
-    summary = analytics_dashboard.summarize_bouts(bouts)
-    assert summary["totalBouts"] == 3
-    assert summary["techniques"]["Oshidashi"] == 2
-    assert analytics_dashboard.estimate_training_eta_minutes(1_000_000, 400_000, 1000.0) == 10.0
-
-    html_doc = analytics_dashboard.render_html_dashboard(summary, eta_minutes=10.0)
-    assert "PoSumo Analytics Dashboard" in html_doc
-    assert "Oshidashi" in html_doc
 
 
 def test_audio_matrix_ingest_validates_naming_and_normalizes_48khz(tmp_path: Path) -> None:

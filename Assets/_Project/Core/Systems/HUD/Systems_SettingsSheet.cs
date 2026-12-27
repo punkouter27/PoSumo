@@ -82,8 +82,9 @@ namespace PoSumo
             // target each, which measured 312pt with the theme's own button
             // margins, not the 288 the arithmetic gives.
             var bodyHost = new VisualElement();
-            bodyHost.style.marginTop = Systems_UiKit.SPACE_3;
+            bodyHost.style.marginTop = Systems_UiKit.SPACE_2;
             bodyHost.style.minHeight = BODY_MIN_HEIGHT;
+            bodyHost.style.overflow = Overflow.Hidden;
             Card.Add(bodyHost);
             for (int tabIndex = 0; tabIndex < TAB_COUNT; tabIndex++)
             {
@@ -112,20 +113,23 @@ namespace PoSumo
             _footer.Add(button);
         }
 
-        /// An ON/OFF row on the DISPLAY tab whose state the host owns (no-op to keep settings <= 5 core options).
+        /// An ON/OFF row on the DISPLAY tab whose state the host owns.
         public void AddDisplayToggle(string label, System.Func<bool> read, System.Action toggle)
         {
+            if (read == null || toggle == null) return;
+            AddToggleRow(_tabBodies[TAB_DISPLAY], label, read, toggle);
         }
 
-        /// An action row on the DISPLAY tab (no-op to keep settings <= 5 core options).
+        /// An action row on the DISPLAY tab (e.g. Fighter Debug, Engine Overlay, Live Stats).
         public void AddDisplayAction(string label, string buttonText, System.Action onClick)
         {
+            if (onClick == null) return;
+            VisualElement row = LabelledRow(_tabBodies[TAB_DISPLAY], label);
+            Button btn = Systems_UiKit.ChipButton(buttonText, onClick, 96);
+            row.Add(btn);
         }
 
-        /// A read-only label/value row on the DISPLAY tab. Carries the build
-        /// version since the bottom-right corner switched to the YYMMDD build
-        /// date (2026-11-10 HUD-sheet pass) — the version is still worth having,
-        /// just not in a corner on every frame.
+        /// A read-only label/value row on the DISPLAY tab.
         public void AddDisplayInfo(string label, string value)
         {
             VisualElement row = LabelledRow(_tabBodies[TAB_DISPLAY], label);
@@ -133,9 +137,20 @@ namespace PoSumo
             row.Add(text.NoPick());
         }
 
-        /// An ON/OFF row on the GAMEPLAY tab (no-op to keep settings <= 5 core options).
+        /// An ON/OFF row on the GAMEPLAY tab whose state the host owns.
         public void AddGameplayToggle(string label, System.Func<bool> read, System.Action toggle)
         {
+            if (read == null || toggle == null) return;
+            AddToggleRow(_tabBodies[TAB_GAMEPLAY], label, read, toggle);
+        }
+
+        /// An action row on the GAMEPLAY tab (e.g. re-open onboarding / controls legend).
+        public void AddGameplayAction(string label, string buttonText, System.Action onClick)
+        {
+            if (onClick == null) return;
+            VisualElement row = LabelledRow(_tabBodies[TAB_GAMEPLAY], label);
+            Button btn = Systems_UiKit.ChipButton(buttonText, onClick, 96);
+            row.Add(btn);
         }
 
         /// Re-applies the stored mute. `AudioListener.volume` is runtime state

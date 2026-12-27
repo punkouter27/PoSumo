@@ -32,8 +32,12 @@ namespace PoSumo
         public float minCooldownSeconds = 1.6f;
 
         private static readonly Dictionary<int, AudioClip> ClipCache = new Dictionary<int, AudioClip>();
+        private static AudioClip _faunaClip;
         private AudioSource _source;
+        private AudioSource _faunaSource;
+        private Systems_GameMatchManager _manager;
         private float _nextAllowedAt;
+        private float _nextBreathAt;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
@@ -43,6 +47,8 @@ namespace PoSumo
                 if (clip != null) Destroy(clip);
             }
             ClipCache.Clear();
+            if (_faunaClip != null) Destroy(_faunaClip);
+            _faunaClip = null;
         }
 
         private void OnEnable() => Systems_FighterVoice.Expressed += OnFighterExpressed;
@@ -54,6 +60,54 @@ namespace PoSumo
             _source = gameObject.AddComponent<AudioSource>();
             _source.playOnAwake = false;
             _source.spatialBlend = 0f;
+
+            _manager = FindAnyObjectByType<Systems_GameMatchManager>();
+            Systems_ProceduralVenue venue = FindAnyObjectByType<Systems_ProceduralVenue>();
+            Systems_ProceduralVenue.VenueTheme theme = venue != null
+                ? venue.ActiveTheme
+                : Systems_ProceduralVenue.VenueTheme.GrandKokugikan;
+
+            // Gentle procedural wildlife/venue ambience loop ducked by voice lines.
+            float[] fauna = SynthesizeVenueFauna(theme, SAMPLE_RATE);
+            _faunaClip = AudioClip.Create($"Fauna_{theme}", fauna.Length, 1, SAMPLE_RATE, false);
+            _faunaClip.SetData(fauna, 0);
+            _faunaSource = gameObject.AddComponent<AudioSource>();
+            _faunaSource.playOnAwake = false;
+            _faunaSource.loop = true;
+            _faunaSource.clip = _faunaClip;
+            _faunaSource.volume = 0.045f * Systems_AudioMix.CrowdLevel;
+            _faunaSource.Play();
+        }
+
+        private void Update()
+        {
+            if (_faunaSource != null)
+            {
+                _faunaSource.volume = 0.045f * Systems_AudioMix.CrowdLevel * Systems_GranularAudioEngine.SidechainDuckGain;
+            }
+            if (_manager == null || !_manager.RoundActive || _source == null || Time.unscaledTime < _nextBreathAt) return;
+            CheckExertionBreath(_manager.wrestlerA);
+            CheckExertionBreath(_manager.wrestlerB);
+        }
+
+        private void CheckExertionBreath(Agent_Biped fighter)
+        {
+            if (fighter == null) return;
+            Agent_BipedBody body = fighter.GetComponent<Agent_BipedBody>();
+            if (body == null) return;
+            float load = body.JointLoad01(0);
+            float stamina = body.Stamina;
+            if (load <= 0.72f && stamina >= 0.40f) return;
+
+            float intensity = Mathf.Clamp01(Mathf.Max(load, 1f - stamina));
+            AnimalSpecies species = SpeciesForFighter(fighter.behaviorName);
+            float[] buf = SynthesizeExertionBreath(species, intensity, SAMPLE_RATE);
+            AudioClip clip = AudioClip.Create("ExertBreath", buf.Length, 1, SAMPLE_RATE, false);
+            clip.SetData(buf, 0);
+            _source.panStereo = Mathf.Clamp((fighter.TorsoX - fighter.arenaCenterX) / 3.4f, -0.8f, 0.8f);
+            _source.PlayOneShot(clip, Systems_AudioMix.SfxLevel * animalAccentVolume * 0.42f * intensity);
+            Destroy(clip, 1.0f);
+            _nextBreathAt = Time.unscaledTime + Mathf.Lerp(2.4f, 1.1f, intensity);
         }
 
         /// Deterministic mapping from each of the 8 roster fighters to its spirit animal.
@@ -232,6 +286,75 @@ namespace PoSumo
                 samples[i] = Systems_GranularAudioEngine.ApplySoftKneeLimiter(sig * env * gain, 0.85f) * 0.89f;
             }
 
+            return samples;
+        }
+
+        /// Synthesizes a short continuous exertion breath/snort/growl scaled by live load/fatigue.
+        public static float[] SynthesizeExertionBreath(AnimalSpecies species, float intensity01, int sampleRate = SAMPLE_RATE)
+        {
+            float inten = Mathf.Clamp01(intensity01);
+            int count = Mathf.RoundToInt(0.28f * sampleRate);
+            var samples = new float[count];
+            uint rng = 0x51A7u ^ ((uint)species * 7919u);
+            float lp = 0f;
+            float phase = 0f;
+            float baseHz = (species == AnimalSpecies.RedTailedHawk || species == AnimalSpecies.Falcon) ? 420f : 72f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)count;
+                rng = rng * 1664525u + 1013904223u;
+                float n = ((rng >> 16) / 32767.5f) - 1f;
+                lp = lp * 0.82f + n * 0.18f;
+                float f = baseHz * Mathf.Lerp(1.15f, 0.78f, t);
+                phase += 2f * Mathf.PI * f / sampleRate;
+                float env = Mathf.Sin(Mathf.PI * t);
+                float sig = (lp * 0.68f + Mathf.Sin(phase) * 0.32f) * env * (0.35f + 0.65f * inten);
+                samples[i] = Systems_GranularAudioEngine.ApplySoftKneeLimiter(sig, 0.85f) * 0.78f;
+            }
+            return samples;
+        }
+
+        /// Synthesizes seamless 2-second procedural venue fauna/ambience matched to VenueTheme.
+        public static float[] SynthesizeVenueFauna(Systems_ProceduralVenue.VenueTheme theme, int sampleRate = SAMPLE_RATE)
+        {
+            int count = Mathf.RoundToInt(2.0f * sampleRate);
+            var samples = new float[count];
+            uint rng = 0xC0C1u ^ ((uint)theme * 1013u);
+            float lp = 0f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)sampleRate;
+                rng = rng * 1664525u + 1013904223u;
+                float n = ((rng >> 16) / 32767.5f) - 1f;
+                lp = lp * 0.94f + n * 0.06f;
+
+                float sig;
+                switch (theme)
+                {
+                    case Systems_ProceduralVenue.VenueTheme.AutumnCourtyard:
+                        // Distant summer/autumn cicada shimmer (AM carrier).
+                        sig = Mathf.Sin(2f * Mathf.PI * 3820f * t) * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 14f * t)) * 0.14f + lp * 0.18f;
+                        break;
+                    case Systems_ProceduralVenue.VenueTheme.LanternNightShrine:
+                        // Soft owl harmonic + breeze.
+                        float hoot = Mathf.Sin(2f * Mathf.PI * 390f * t) * Mathf.Exp(-6f * Mathf.Pow(t - 0.85f, 2f)) * 0.18f;
+                        sig = hoot + lp * 0.25f;
+                        break;
+                    case Systems_ProceduralVenue.VenueTheme.StormOpenAir:
+                        // Low rolling wind/distant thunder rumble.
+                        sig = lp * 0.65f + Mathf.Sin(2f * Mathf.PI * 46f * t) * (0.5f + 0.5f * Mathf.Sin(2f * Mathf.PI * 0.5f * t)) * 0.18f;
+                        break;
+                    default:
+                        // Subtle warm wooden Kokugikan hall room tone.
+                        sig = lp * 0.22f + Mathf.Sin(2f * Mathf.PI * 92f * t) * 0.04f;
+                        break;
+                }
+                // Cross-fade loop ends seamlessly.
+                float fade = Mathf.Clamp01(Mathf.Min(t / 0.1f, (2.0f - t) / 0.1f));
+                samples[i] = Systems_GranularAudioEngine.ApplySoftKneeLimiter(sig * fade, 0.85f) * 0.72f;
+            }
             return samples;
         }
     }

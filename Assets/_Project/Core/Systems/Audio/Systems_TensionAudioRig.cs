@@ -19,6 +19,7 @@ namespace PoSumo
         private Systems_GameMatchManager _manager;
         private Systems_CrowdMomentum _crowd;
         private Systems_InferenceBackend _inference;
+        private Systems_TensionEngine _tensionEngine;
         private float _nextPulseAt;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
@@ -35,18 +36,35 @@ namespace PoSumo
             _manager = FindAnyObjectByType<Systems_GameMatchManager>();
             _crowd = FindAnyObjectByType<Systems_CrowdMomentum>();
             _inference = FindAnyObjectByType<Systems_InferenceBackend>();
+            _tensionEngine = FindAnyObjectByType<Systems_TensionEngine>();
 
             _source = gameObject.AddComponent<AudioSource>();
             _source.playOnAwake = false;
             _source.spatialBlend = 0f;
 
             EnsureClips();
-            if (_manager != null) _manager.RoundStarted += OnRoundStarted;
+            if (_manager != null)
+            {
+                _manager.RoundStarted += OnRoundStarted;
+                _manager.RoundEnded += OnRoundEnded;
+            }
         }
 
         private void OnDisable()
         {
-            if (_manager != null) _manager.RoundStarted -= OnRoundStarted;
+            if (_manager != null)
+            {
+                _manager.RoundStarted -= OnRoundStarted;
+                _manager.RoundEnded -= OnRoundEnded;
+            }
+        }
+
+        private void OnRoundEnded(Agent_Biped winner, Agent_Biped loser)
+        {
+            if (_source == null) return;
+            float vol = Systems_AudioMix.SfxLevel * maxPulseVolume * 0.9f;
+            if (_hyoshigiClip != null) _source.PlayOneShot(_hyoshigiClip, vol);
+            if (_heartbeatClip != null) _source.PlayOneShot(_heartbeatClip, vol);
         }
 
         private void OnRoundStarted()
@@ -65,16 +83,22 @@ namespace PoSumo
                 ? Mathf.Max(_inference.Latest.EdgePressureA, _inference.Latest.EdgePressureB)
                 : 0f;
             float hype = _crowd != null ? _crowd.Support01 : 0f;
-            float tension = Mathf.Clamp01(edgeDanger * 0.72f + hype * 0.45f);
-            if (tension < 0.55f) return;
+            float engineTension = _tensionEngine != null ? _tensionEngine.Tension01 : 0f;
+            float tension = Mathf.Clamp01(Mathf.Max(engineTension, edgeDanger * 0.72f + hype * 0.45f));
+            if (tension < 0.45f) return;
 
             if (Time.unscaledTime >= _nextPulseAt)
             {
-                float bpm = Mathf.Lerp(78f, 148f, Mathf.InverseLerp(0.55f, 1f, tension));
+                float bpm = Mathf.Lerp(74f, 162f, Mathf.InverseLerp(0.45f, 1f, tension));
                 _nextPulseAt = Time.unscaledTime + (60f / bpm);
                 float vol = Systems_AudioMix.CrowdLevel * Systems_GranularAudioEngine.SidechainDuckGain
-                    * maxPulseVolume * Mathf.InverseLerp(0.55f, 1f, tension);
+                    * maxPulseVolume * Mathf.InverseLerp(0.45f, 1f, tension);
+                _source.pitch = Mathf.Lerp(0.92f, 1.18f, tension);
                 _source.PlayOneShot(_heartbeatClip, vol);
+                if (tension > 0.85f && _hyoshigiClip != null)
+                {
+                    _source.PlayOneShot(_hyoshigiClip, vol * 0.48f);
+                }
             }
         }
 
@@ -132,6 +156,24 @@ namespace PoSumo
                 float m2 = 0.65f * Mathf.Sin(2f * Mathf.PI * 2890f * t) * Mathf.Exp(-54f * t);
                 float m3 = 0.35f * Mathf.Sin(2f * Mathf.PI * 4420f * t) * Mathf.Exp(-78f * t);
                 buf[i] = Systems_GranularAudioEngine.ApplySoftKneeLimiter((m1 + m2 + m3) * 0.72f, 0.85f);
+            }
+            return buf;
+        }
+
+        /// Synthesizes a pitch- and tension-scaled odaiko / chu-daiko drum strike.
+        public static float[] SynthesizeTaikoStrike(float pitchScale, float tension01, int sampleRate = SAMPLE_RATE)
+        {
+            float tScale = Mathf.Clamp01(tension01);
+            float pScale = Mathf.Clamp(pitchScale, 0.5f, 2.0f);
+            int count = Mathf.RoundToInt(0.42f * sampleRate);
+            var buf = new float[count];
+            for (int i = 0; i < count; i++)
+            {
+                float t = i / (float)sampleRate;
+                float f = Mathf.Lerp(118f, 52f, Mathf.Clamp01(t * 9f)) * pScale * Mathf.Lerp(0.95f, 1.15f, tScale);
+                float body = Mathf.Sin(2f * Mathf.PI * f * t) * Mathf.Exp(-10.5f * t);
+                float rim = Mathf.Sin(2f * Mathf.PI * f * 2.4f * t) * Mathf.Exp(-34f * t) * (0.15f + 0.35f * tScale);
+                buf[i] = Systems_GranularAudioEngine.ApplySoftKneeLimiter((body + rim) * 0.88f, 0.86f);
             }
             return buf;
         }

@@ -229,6 +229,36 @@ namespace PoSumo
                 float dockHeight = Dock.resolvedStyle.height;
                 _modal.style.paddingBottom = Systems_UiKit.SPACE_5 + dockHeight;
             });
+
+            ApplyResponsiveRail(Screen.width, Screen.height);
+            root.RegisterCallback<GeometryChangedEvent>(_ =>
+                ApplyResponsiveRail(Screen.width, Screen.height));
+        }
+
+        /// Centers top bar and dock inside a symmetrical 960pt rail in desktop
+        /// landscape while preserving full-bleed width in mobile portrait.
+        public void ApplyResponsiveRail(float widthPx, float heightPx)
+        {
+            Systems_ResponsiveHudPolish.BreakpointSpec spec =
+                Systems_ResponsiveHudPolish.ResolveBreakpoint(widthPx, heightPx);
+            bool landscape = spec.Mode == Systems_ResponsiveHudPolish.LayoutMode.Landscape;
+
+            if (_topBar != null)
+            {
+                _topBar.style.width = Length.Percent(100);
+                _topBar.style.alignSelf = Align.Center;
+                _topBar.style.maxWidth = landscape
+                    ? new StyleLength(spec.MaxContentWidthPx)
+                    : new StyleLength(StyleKeyword.None);
+            }
+            if (Dock != null)
+            {
+                Dock.style.width = Length.Percent(100);
+                Dock.style.alignSelf = Align.Center;
+                Dock.style.maxWidth = landscape
+                    ? new StyleLength(spec.MaxContentWidthPx)
+                    : new StyleLength(StyleKeyword.None);
+            }
         }
 
         /// Pause on the left, scorebug in the middle.

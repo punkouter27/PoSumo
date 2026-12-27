@@ -13,6 +13,7 @@ namespace PoSumo
         public const float GRAVITY = 9.81f;
 
         public static bool Visible { get; private set; }
+        public void Toggle() => Visible = !Visible;
 
         public struct BiomechSnapshot
         {
@@ -29,6 +30,8 @@ namespace PoSumo
         private Agent_BipedBody _bodyB;
         private LineRenderer _comLineA;
         private LineRenderer _comLineB;
+        private LineRenderer _grfNearA, _grfFarA, _grfNearB, _grfFarB;
+        private LineRenderer _gripLineA, _gripLineB;
         private Material _lineMat;
 
         public BiomechSnapshot LastA { get; private set; }
@@ -50,6 +53,12 @@ namespace PoSumo
             _lineMat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
             _comLineA = CreateOverlayLine("BiomechXRay_A", new Color(0.28f, 0.92f, 0.65f, 0.85f));
             _comLineB = CreateOverlayLine("BiomechXRay_B", new Color(0.95f, 0.56f, 0.25f, 0.85f));
+            _grfNearA = CreateVectorLine("GRF_NearA", new Color(0.2f, 1f, 0.5f, 0.9f));
+            _grfFarA = CreateVectorLine("GRF_FarA", new Color(0.2f, 0.9f, 0.4f, 0.7f));
+            _grfNearB = CreateVectorLine("GRF_NearB", new Color(1f, 0.6f, 0.2f, 0.9f));
+            _grfFarB = CreateVectorLine("GRF_FarB", new Color(0.9f, 0.5f, 0.15f, 0.7f));
+            _gripLineA = CreateVectorLine("GripTension_A", new Color(1f, 0.22f, 0.35f, 0.95f));
+            _gripLineB = CreateVectorLine("GripTension_B", new Color(1f, 0.22f, 0.35f, 0.95f));
         }
 
         private void Update()
@@ -67,6 +76,64 @@ namespace PoSumo
 
             UpdateLine(_comLineA, LastA, Visible && _bodyA != null);
             UpdateLine(_comLineB, LastB, Visible && _bodyB != null);
+            UpdateGrfVector(_grfNearA, _bodyA != null ? _bodyA.FootNear : null, _bodyA != null ? _bodyA.FootLoadNear : 0f, _bodyA != null ? _bodyA.TotalMass : 70f, Visible);
+            UpdateGrfVector(_grfFarA, _bodyA != null ? _bodyA.FootFar : null, _bodyA != null ? _bodyA.FootLoadFar : 0f, _bodyA != null ? _bodyA.TotalMass : 70f, Visible);
+            UpdateGrfVector(_grfNearB, _bodyB != null ? _bodyB.FootNear : null, _bodyB != null ? _bodyB.FootLoadNear : 0f, _bodyB != null ? _bodyB.TotalMass : 70f, Visible);
+            UpdateGrfVector(_grfFarB, _bodyB != null ? _bodyB.FootFar : null, _bodyB != null ? _bodyB.FootLoadFar : 0f, _bodyB != null ? _bodyB.TotalMass : 70f, Visible);
+            UpdateGripLine(_gripLineA, _bodyA, _bodyB, Visible);
+            UpdateGripLine(_gripLineB, _bodyB, _bodyA, Visible);
+        }
+
+        /// Computes upward ground-reaction force vector (newtons) scaled by foot load and body mass.
+        public static Vector2 ComputeGroundReactionVector(float footLoad01, float bodyMassKg)
+        {
+            float f = Mathf.Clamp01(footLoad01) * Mathf.Max(1f, bodyMassKg) * GRAVITY;
+            return new Vector2(0f, f);
+        }
+
+        private LineRenderer CreateVectorLine(string goName, Color color)
+        {
+            var go = new GameObject(goName);
+            go.transform.SetParent(transform, false);
+            var lr = go.AddComponent<LineRenderer>();
+            lr.positionCount = 2;
+            lr.startWidth = 0.032f;
+            lr.endWidth = 0.014f;
+            lr.useWorldSpace = true;
+            lr.sharedMaterial = _lineMat;
+            lr.startColor = color;
+            lr.endColor = color;
+            lr.sortingOrder = 26;
+            lr.enabled = false;
+            return lr;
+        }
+
+        private static void UpdateGrfVector(LineRenderer lr, Rigidbody2D foot, float load01, float massKg, bool show)
+        {
+            if (lr == null) return;
+            bool active = show && foot != null && load01 > 0.05f;
+            lr.enabled = active;
+            if (!active) return;
+            Vector2 force = ComputeGroundReactionVector(load01, massKg);
+            float height = Mathf.Clamp(force.y / 850f, 0.08f, 0.95f);
+            Vector2 p = foot.position;
+            lr.SetPosition(0, new Vector3(p.x, p.y, -0.05f));
+            lr.SetPosition(1, new Vector3(p.x, p.y + height, -0.05f));
+        }
+
+        private static void UpdateGripLine(LineRenderer lr, Agent_BipedBody attacker, Agent_BipedBody defender, bool show)
+        {
+            if (lr == null) return;
+            bool holding = show && attacker != null && defender != null && defender.Torso != null
+                && (attacker.IsHoldingBeltNear || attacker.IsHoldingBeltFar || attacker.IsHoldingArmGrip);
+            lr.enabled = holding;
+            if (!holding) return;
+            Vector2 hand = attacker.IsHoldingBeltNear && attacker.ForearmNear != null
+                ? attacker.ForearmNear.position
+                : (attacker.ForearmFar != null ? attacker.ForearmFar.position : attacker.Torso.position);
+            Vector2 target = defender.Torso.position;
+            lr.SetPosition(0, new Vector3(hand.x, hand.y, -0.06f));
+            lr.SetPosition(1, new Vector3(target.x, target.y, -0.06f));
         }
 
         /// Analytical 2-bone 2D IK solver returning the mid-joint (knee/elbow) world position.
@@ -149,6 +216,11 @@ namespace PoSumo
             lr.enabled = show;
             if (!show) return;
 
+            Color marginCol = snap.StabilityMargin > 0f
+                ? new Color(0.28f, 0.92f, 0.65f, 0.85f)
+                : new Color(0.95f, 0.22f, 0.25f, 0.95f);
+            lr.startColor = marginCol;
+            lr.endColor = marginCol;
             lr.SetPosition(0, new Vector3(snap.SupportCenterX, snap.CenterOfMass.y - 0.85f, -0.05f));
             lr.SetPosition(1, new Vector3(snap.CenterOfMass.x, snap.CenterOfMass.y, -0.05f));
             lr.SetPosition(2, new Vector3(snap.CapturePointX, snap.CenterOfMass.y - 0.85f, -0.05f));

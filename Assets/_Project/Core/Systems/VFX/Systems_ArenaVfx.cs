@@ -1,29 +1,17 @@
 using UnityEngine;
-using UnityEngine.VFX;
 
 namespace PoSumo
 {
-    /// GPU-accelerated arena particle & VFX Graph director (item #5).
-    /// Drives salt throws, foot-scrape clay plumes, heavy-hit sweat spray, and victory embers via
-    /// Unity Visual Effect Graph when compute shaders & a VisualEffectAsset are present, seamlessly
-    /// falling back to pooled ParticleSystems on WebGL2 and mobile GPUs. Presentation only.
+    /// Pooled arena particle director (salt arcs, sweat spray, victory embers).
+    /// Runs cleanly on WebGL2, mobile, and desktop with zero VFX Graph dependency.
     public sealed class Systems_ArenaVfx : MonoBehaviour
     {
-        [Tooltip("Optional VFX Graph asset for Desktop/WebGPU GPU particles. Falls back to ParticleSystem when null.")]
-        public VisualEffectAsset vfxGraphAsset;
-
-        private static readonly int EventPosId = Shader.PropertyToID("EventPosition");
-        private static readonly int EventVelId = Shader.PropertyToID("EventVelocity");
-        private static readonly int EventCountId = Shader.PropertyToID("EventCount");
-
-        private VisualEffect _vfx;
         private ParticleSystem _sweatPs;
         private ParticleSystem _saltPs;
         private ParticleSystem _emberPs;
         private Systems_GameMatchManager _manager;
-        private bool _usingVfxGraph;
 
-        public bool UsingGpuVfxGraph => _usingVfxGraph;
+        public bool UsingGpuVfxGraph => false;
 
         private void OnEnable() => Sensor_Impact.AnyImpact += OnImpact;
 
@@ -44,15 +32,6 @@ namespace PoSumo
             {
                 _manager.RoundStarted += OnRoundStarted;
                 _manager.RoundEnded += OnRoundEnded;
-            }
-
-            if (vfxGraphAsset != null && SystemInfo.supportsComputeShaders && !Application.isMobilePlatform)
-            {
-                var go = new GameObject("ArenaVfxGraph");
-                go.transform.SetParent(transform, false);
-                _vfx = go.AddComponent<VisualEffect>();
-                _vfx.visualEffectAsset = vfxGraphAsset;
-                _usingVfxGraph = true;
             }
 
             int capScale = (Application.isMobilePlatform || Application.platform == RuntimePlatform.WebGLPlayer) ? 1 : 3;
@@ -88,16 +67,6 @@ namespace PoSumo
 
         public void EmitSweatSpray(Vector3 worldPos, Vector3 velocity, int count)
         {
-            if (_usingVfxGraph && _vfx != null)
-            {
-                VFXEventAttribute attr = _vfx.CreateVFXEventAttribute();
-                attr.SetVector3(EventPosId, worldPos);
-                attr.SetVector3(EventVelId, velocity);
-                attr.SetFloat(EventCountId, count);
-                _vfx.SendEvent("OnSweatSpray", attr);
-                return;
-            }
-
             if (_sweatPs == null) return;
             var ep = new ParticleSystem.EmitParams
             {
@@ -109,15 +78,6 @@ namespace PoSumo
 
         public void EmitSaltArc(Vector3 worldPos, Vector3 velocity)
         {
-            if (_usingVfxGraph && _vfx != null)
-            {
-                VFXEventAttribute attr = _vfx.CreateVFXEventAttribute();
-                attr.SetVector3(EventPosId, worldPos);
-                attr.SetVector3(EventVelId, velocity);
-                _vfx.SendEvent("OnSaltThrow", attr);
-                return;
-            }
-
             if (_saltPs == null) return;
             var ep = new ParticleSystem.EmitParams { position = worldPos, velocity = velocity };
             _saltPs.Emit(ep, 22);
@@ -125,15 +85,6 @@ namespace PoSumo
 
         public void EmitVictoryEmbers(Vector3 worldPos, int count)
         {
-            if (_usingVfxGraph && _vfx != null)
-            {
-                VFXEventAttribute attr = _vfx.CreateVFXEventAttribute();
-                attr.SetVector3(EventPosId, worldPos);
-                attr.SetFloat(EventCountId, count);
-                _vfx.SendEvent("OnVictory", attr);
-                return;
-            }
-
             if (_emberPs == null) return;
             var ep = new ParticleSystem.EmitParams { position = worldPos };
             _emberPs.Emit(ep, count);

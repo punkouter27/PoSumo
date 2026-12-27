@@ -116,24 +116,9 @@ namespace PoSumo
             // Low-value debug overlays (BiometricsCard, JointHeatmap, FighterPanel, BiomechXRay) default OFF.
             bool developmentBuild = Debug.isDebugBuild || Application.isEditor;
             SpawnCompanion<Systems_TensionEngine>(enableTensionEngine, "TensionEngine");
-            SpawnCompanion<Systems_BiometricsCard>(enableBiometrics && developmentBuild, "BiometricsCard");
-            SpawnCompanion<Systems_JointHeatmap>(enableJointHeatmap && developmentBuild, "JointHeatmap");
             SpawnCompanion<Systems_Caster>(enableCaster, "Caster");
-            SpawnCompanion<Systems_DirectorAI>(enableDirectorAI && !enableBroadcastDirector, "DirectorAI");
-            SpawnCompanion<Systems_ArenaMutators>(enableArenaMutators, "ArenaMutators");
-            // ANDed with the build type, not left to the flag alone. `enablePerfHud`
-            // defaults TRUE in code and is ABSENT from GameTuning.asset, so the code
-            // default is what actually runs — and Systems_PerfHud carries no guard of
-            // its own. A release APK therefore shipped with the frame-time/GC overlay
-            // drawn over the fight (measured on 2026-08-25).
-            //
-            // Same gate Systems_Telemetry uses, and for the same reason: a diagnostic
-            // should be impossible to ship by forgetting a tick box. The flag still
-            // works — it turns the overlay off during development — it just cannot
-            // turn it ON in a release player.
-            SpawnCompanion<Systems_PerfHud>(enablePerfHud && developmentBuild, "PerfHud");
-            // Measurement, not presentation: ~600 distance queries a step, so the
-            // same build gate as the perf HUD.
+            SpawnCompanion<Systems_DirectorAI>(enableDirectorAI, "DirectorAI");
+            // Measurement, not presentation: ~600 distance queries a step.
             SpawnCompanion<Systems_PhysicsAudit>(enablePhysicsAudit && developmentBuild, "PhysicsAudit");
             SpawnScreenChrome();
             // Lighting honours a scene-authored instance: drop a tuned
@@ -164,7 +149,6 @@ namespace PoSumo
             // ---- Extended Plugins & Features (items #1-#19, all brain-safe) ----
             SpawnCompanion<Systems_RadianceCascades2D>(enableLighting && enableRadianceCascades && allowHeavyGpu, "RadianceCascades2D");
             SpawnCompanion<Systems_ArenaMegaLights>(enableLighting && enableMegaLights && allowHeavyGpu, "ArenaMegaLights");
-            SpawnCompanion<Systems_BroadcastDirector>(enableBroadcastDirector, "BroadcastDirector");
             if (enableSkinnedBody && FindAnyObjectByType<Systems_SkinnedBodyVisual>() == null)
             {
                 SpawnSkinnedBody(wrestlerA);
@@ -178,7 +162,6 @@ namespace PoSumo
                 SpawnSoftBody(wrestlerB);
             }
             SpawnCompanion<Systems_ClothSim2D>(enableClothSim && allowMediumFx, "ClothSim2D");
-            SpawnCompanion<Systems_ReplayRecorder>(enableReplayRecorder, "ReplayRecorder");
             SpawnCompanion<Systems_BiomechXRay>(enableBiomechXRay && developmentBuild, "BiomechXRay");
             SpawnCompanion<Systems_GranularAudioEngine>(enableAudio && enableGranularAudio, "GranularAudioEngine");
             SpawnCompanion<Systems_BinauralHallAudio>(enableAudio && enableBinauralHall, "BinauralHallAudio");
@@ -204,7 +187,13 @@ namespace PoSumo
             SpawnCompanion<Systems_UtilityDirector>(true, "UtilityDirector");
             SpawnCompanion<Systems_TacticalPlanner>(true, "TacticalPlanner");
             SpawnCompanion<Systems_KinematicsRingMemory>(true, "KinematicsRingMemory");
-            SpawnCompanion<Systems_BinaryActionLogger>(enableActionLog && developmentBuild, "BinaryActionLogger");
+
+            // ---- Playable 1P / 2P Controller & Mobile Touch Pad (#16, #17, #18) ----
+            bool humanActive = Systems_MatchMode.ActiveMode != Systems_MatchMode.PlayMode.AiVsAi;
+            SpawnCompanion<Systems_PlayerController>(humanActive, "PlayerController");
+            SpawnCompanion<Systems_TouchControlsHud>(
+                Systems_MatchMode.ActiveMode == Systems_MatchMode.PlayMode.OnePlayer,
+                "TouchControlsHud");
         }
 
         /// The five fixed screen corners, and the agent telemetry panel behind the
@@ -263,10 +252,7 @@ namespace PoSumo
                 debug != null ? (System.Action)debug.Toggle : null,
                 AppendFighterTelemetry);
 
-            // The Dock becomes the bottom sheet that carries the chrome's bottom
-            // corners and the MENU > TACHIAI > FIGHT > RESULT strip. Same flag as
-            // the chrome, because it exists to frame it.
-            Systems_HudSheet.Attach(transform, _hud, this);
+            // Stage breadcrumb strip (Systems_HudSheet) retired for a cleaner live dock.
             _settings.AddDisplayInfo("BUILD", "v" + Application.version + "  ·  " + Systems_BuildStamp.Date);
 
             _agentDebug = debug;
@@ -287,10 +273,24 @@ namespace PoSumo
             // when there is one — a control that silently does nothing on a
             // release phone is worse than an absent one. Spawned earlier in this
             // same pass, so the lookup finds it though its Start has not run yet.
-            Systems_PerfHud perf = FindAnyObjectByType<Systems_PerfHud>();
-            if (perf != null)
+            Systems_BiomechXRay xray = FindAnyObjectByType<Systems_BiomechXRay>();
+            if (xray != null)
             {
-                _settings.AddDisplayAction("ENGINE OVERLAY", "SHOW", perf.Toggle);
+                _settings.AddDisplayToggle("BIOMECH X-RAY (F4)", () => Systems_BiomechXRay.Visible, xray.Toggle);
+            }
+
+            Systems_ResponsiveHudPolish inspector = FindAnyObjectByType<Systems_ResponsiveHudPolish>();
+            if (inspector != null)
+            {
+                _settings.AddDisplayAction("INSPECTOR (F7)", "OPEN", inspector.ToggleTelemetryDrawer);
+            }
+
+            if (Systems_MatchMode.ActiveMode == Systems_MatchMode.PlayMode.OnePlayer)
+            {
+                _settings.AddGameplayToggle(
+                    "TOUCH CONTROLS (1P)",
+                    () => Systems_MatchMode.ShowTouchControlsOverride,
+                    () => Systems_MatchMode.ShowTouchControlsOverride = !Systems_MatchMode.ShowTouchControlsOverride);
             }
 
             // Keep the scorebug out from under the frame-rate readout and the dock's

@@ -164,19 +164,22 @@ namespace PoSumo
             // Just above the mat surface but below the fighters, so blood reads as
             // being ON the clay rather than painted over the wrestlers' feet.
             renderer.sortingOrder = -1;
-            renderer.color = new Color(0.36f, 0.02f, 0.03f, stain.alpha);
+            // Fresh-to-clay-absorbed dark crimson variation so pools look soaked in.
+            Color c = Color.Lerp(new Color(0.28f, 0.012f, 0.016f, stain.alpha),
+                                 new Color(0.16f, 0.008f, 0.010f, stain.alpha),
+                                 Mathf.Repeat(stain.rotation * 0.037f, 1f));
+            renderer.color = c;
             _rendered.Add(go);
         }
 
-        /// A splat: a soft core with a few thrown fingers, so a run of them reads
-        /// as spatter rather than as a row of identical dots.
+        /// 128x128 organic splat with thrown splash fingers and satellite flecks.
         private static Sprite StainSprite()
         {
             if (_stainSprite != null)
             {
                 return _stainSprite;
             }
-            const int S = 64;
+            const int S = 128;
             var tex = new Texture2D(S, S, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
@@ -184,21 +187,46 @@ namespace PoSumo
                 name = "PoSumo_RingBlood",
             };
             var centre = new Vector2(S * 0.5f, S * 0.5f);
-            float radius = S * 0.5f;
+            float coreRadius = S * 0.31f;
+            // Deterministic satellite flecks scattered outside the central splat.
+            Vector2[] flecks =
+            {
+                new Vector2( 0.72f,  0.34f), new Vector2(-0.68f,  0.42f),
+                new Vector2( 0.52f, -0.66f), new Vector2(-0.56f, -0.52f),
+                new Vector2( 0.80f, -0.18f), new Vector2(-0.22f,  0.76f),
+            };
+            float[] fleckR = { 0.09f, 0.075f, 0.08f, 0.065f, 0.06f, 0.07f };
+
             for (int rowIndex = 0; rowIndex < S; rowIndex++)
             {
                 for (int columnIndex = 0; columnIndex < S; columnIndex++)
                 {
-                    Vector2 d = new Vector2(columnIndex + 0.5f, rowIndex + 0.5f) - centre;
-                    float angle = Mathf.Atan2(d.y, d.x);
-                    // Irregular edge: three overlapping lobes at different rates.
+                    Vector2 p = new Vector2(columnIndex + 0.5f, rowIndex + 0.5f) - centre;
+                    float angle = Mathf.Atan2(p.y, p.x);
+                    float n = Mathf.PerlinNoise(columnIndex / 22f + 1.9f, rowIndex / 22f + 4.2f);
                     float wobble = 1f
-                                   + 0.22f * Mathf.Sin(angle * 3f)
-                                   + 0.13f * Mathf.Sin(angle * 7f + 2.1f)
-                                   + 0.08f * Mathf.Sin(angle * 11f + 0.7f);
-                    float dist = d.magnitude / (radius * wobble);
+                                   + 0.24f * Mathf.Sin(angle * 3f + 0.4f)
+                                   + 0.16f * Mathf.Sin(angle * 7f + 2.1f)
+                                   + 0.10f * Mathf.Sin(angle * 11f + 0.7f)
+                                   + 0.22f * (n - 0.5f);
+                    float dist = p.magnitude / (coreRadius * wobble);
                     float a = Mathf.Clamp01(1f - dist);
-                    tex.SetPixel(columnIndex, rowIndex, new Color(1f, 1f, 1f, a * a));
+                    a = Mathf.Clamp01(a * a * 1.45f);
+
+                    Vector2 norm = p / (S * 0.5f);
+                    for (int f = 0; f < flecks.Length; f++)
+                    {
+                        float fd = (norm - flecks[f]).magnitude / fleckR[f];
+                        if (fd < 1f)
+                        {
+                            float fa = Mathf.Clamp01(1f - fd);
+                            a = Mathf.Max(a, fa * fa * 0.92f);
+                        }
+                    }
+
+                    // Slight dark ring around pooled edge where blood concentrates on clay.
+                    float edgeDark = 1f - 0.25f * Mathf.Clamp01(1f - Mathf.Abs(dist - 0.82f) * 5f);
+                    tex.SetPixel(columnIndex, rowIndex, new Color(edgeDark, edgeDark * 0.9f, edgeDark, a));
                 }
             }
             tex.Apply();

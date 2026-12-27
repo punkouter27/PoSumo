@@ -149,6 +149,10 @@ namespace PoSumo
         /// carries face art and is swapped by Systems_FaceMood.
         public SpriteRenderer[] ArtRenderers { get; private set; }
 
+        /// Alpha silhouette masks matching ArtRenderers, used by Systems_BodyDamage
+        /// to clip limb/torso decals strictly inside the part's drawn edge.
+        public SpriteMask[] ArtMasks { get; private set; }
+
         /// The head's own collider. The head is a compound child collider on the
         /// CHEST rigidbody and has no Sensor_Impact of its own, so a hit to the head
         /// arrives as a Chest collision — identifying it means comparing against
@@ -679,6 +683,7 @@ namespace PoSumo
             int n = PART_DEFS.Length;
             Parts = new Rigidbody2D[n];
             ArtRenderers = new SpriteRenderer[n];
+            ArtMasks = new SpriteMask[n];
             BodyMaterial = Systems_ArenaLighting.CreateBodyMaterial($"PoSumo_Body_{name}");
             var thighs = new List<Rigidbody2D>();
             var floorSensors = new List<Sensor_FloorContact>(16);
@@ -738,6 +743,20 @@ namespace PoSumo
                 // renderer, which costs no extra material.
                 sr.sharedMaterial = BodyMaterial;
                 ArtRenderers[index] = sr;
+
+                // Disjoint per-layer clipping mask so limb/torso decals never hang
+                // off a narrow capsule edge into empty air. Unity's custom range
+                // is (back, front]: back exclusive, front inclusive.
+                var partMask = art.AddComponent<SpriteMask>();
+                partMask.sprite = sr.sprite;
+                partMask.alphaCutoff = 0.1f;
+                partMask.isCustomRangeActive = true;
+                // Unity clamps back <= front and front >= back, so widen back first
+                // to handle both negative (-3..-2) and positive (5..6) layer ranges.
+                partMask.backSortingOrder = short.MinValue;
+                partMask.frontSortingOrder = d.sorting + 1;
+                partMask.backSortingOrder = d.sorting;
+                ArtMasks[index] = partMask;
 
                 // Shadow shape comes from this renderer's bounds: ShadowCaster2D
                 // .Awake fills an empty shape path from the Renderer it sits on, so
@@ -835,6 +854,11 @@ namespace PoSumo
                     // alphaCutoff is low so soft hair edges still count as head.
                     var mask = head.AddComponent<SpriteMask>();
                     mask.alphaCutoff = 0.1f;
+                    mask.isCustomRangeActive = true;
+                    // Unity clamps back <= front and front >= back, so widen back first.
+                    mask.backSortingOrder = short.MinValue;
+                    mask.frontSortingOrder = HEAD_SORTING + 1;
+                    mask.backSortingOrder = HEAD_SORTING;
                     HeadMask = mask;
 
                     // The head is the one part whose silhouette a viewer actually

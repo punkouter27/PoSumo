@@ -1,24 +1,24 @@
-// Blood wound decal: a wet cut whose blood RUNS.
+// Blood wound decal: a physically grounded laceration or spatter cluster whose
+// blood runs, pools, beads, and dries into an oxidized coagulation crust.
 //
-// Fully procedural on a 1x1 white sprite quad. The geometry is a signed-distance
-// field: an irregular wound blob, plus up to three streams that run "downhill"
-// out of it, each ending in a bead that swells and lets go. The streams are
-// smooth-min'd into the wound so they read as one body of liquid rather than
-// lines stuck onto a dot.
+// Fully procedural on a 1x1 white sprite quad. Two modes controlled by `streams`:
+//   - streams >= 1 : Oriented jagged split laceration (torn weeping skin, NOT a
+//                    round sticker) with micro-spatter flecks, erythema/bruise
+//                    halo, fine meandering capillary rivulets, surface-tension
+//                    pinching, a delicate branch trickle, and hanging teardrop
+//                    beads that swell and release falling drops.
+//   - streams == 0 : Tight irregular directional impact spatter cluster with
+//                    stretched satellite droplets and a faint translucent smear.
 //
-// Shading treats the SDF as a meniscus height field (thin at the edges, thick in
-// the middle), so the same field gives:
-//   - colour: thin film is bright arterial red, the thick middle near black-red
-//   - a normal (finite differences), hence a hard wet specular glint and a soft
-//     sheen, lit from "above" in WORLD terms — the light is built from the run
-//     direction, which is world-down by construction
-//   - drying: over ~45 s the glint dies, the colour browns, and a darker
-//     "coffee ring" forms at the edge where dried blood concentrates
+// Optics: Beer-Lambert hemoglobin absorption (bright translucent arterial red
+// in thin films -> deep oxblood in thick pools -> near-black clotted fissure),
+// central-difference meniscus normals with micro-ripple, dual-lobe wet Fresnel
+// specular, and physical drying (gloss dies, color oxidizes, dark coffee-ring
+// coagulation crust forms along the edge).
 //
 // ALL per-decal state arrives in the SpriteRenderer colour, decoded below, so
 // every wound shares one material and batches. Systems_BloodDrips (C#) owns the
-// encoding and mirrors StreamAt exactly — it emits the falling drop particle
-// from the tip this shader draws. Keep the two in step.
+// encoding and mirrors StreamAt exactly — keep the two in step.
 //
 // Unlit on purpose, like the face photos it mostly sits on: the 2D light rig
 // would wash a dark red out to brown.
@@ -28,10 +28,12 @@ Shader "PoSumo/BloodWound"
     Properties
     {
         [PerRendererData] _MainTex("Sprite Texture", 2D) = "white" {}
-        _ThinColor("Thin Film", Color) = (0.78, 0.06, 0.06, 1)
-        _ThickColor("Thick Pool", Color) = (0.46, 0.015, 0.03, 1)
-        _DriedColor("Dried", Color) = (0.20, 0.045, 0.035, 1)
-        _Gloss("Wet Gloss", Range(0, 2)) = 1.1
+        _ThinColor("Thin Film", Color) = (0.74, 0.032, 0.024, 1)
+        _ThickColor("Thick Pool", Color) = (0.29, 0.009, 0.011, 1)
+        _CoreColor("Clotted Core", Color) = (0.09, 0.003, 0.005, 1)
+        _DriedColor("Dried", Color) = (0.17, 0.022, 0.017, 1)
+        _HaloColor("Skin Erythema Halo", Color) = (0.48, 0.045, 0.052, 1)
+        _Gloss("Wet Gloss", Range(0, 2)) = 1.45
 
         [HideInInspector] _Color("Tint", Color) = (1,1,1,1)
         [HideInInspector] _RendererColor("RendererColor", Color) = (1,1,1,1)
@@ -87,11 +89,13 @@ Shader "PoSumo/BloodWound"
                 half4 _Color;
                 half4 _ThinColor;
                 half4 _ThickColor;
+                half4 _CoreColor;
                 half4 _DriedColor;
+                half4 _HaloColor;
                 half _Gloss;
             CBUFFER_END
 
-            // Identical to Systems_BloodDrips.Hash11 — float only, no sin().
+            // Float-only hashes (no sin(), deterministic across mobile & WebGL).
             float Hash11(float p)
             {
                 p = frac(p * 0.1031);
@@ -100,22 +104,40 @@ Shader "PoSumo/BloodWound"
                 return frac(p);
             }
 
+            float Hash21(float2 p)
+            {
+                float3 p3 = frac(float3(p.xyx) * 0.1031);
+                p3 += dot(p3, p3.yzx + 33.33);
+                return frac((p3.x + p3.y) * p3.z);
+            }
+
+            float ValueNoise(float2 p)
+            {
+                float2 i = floor(p);
+                float2 f = frac(p);
+                f = f * f * (3.0 - 2.0 * f);
+                float a = Hash21(i);
+                float b = Hash21(i + float2(1.0, 0.0));
+                float c = Hash21(i + float2(0.0, 1.0));
+                float d = Hash21(i + float2(1.0, 1.0));
+                return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
+            }
+
             // Mirrors Systems_BloodDrips.StreamAt + RunLength + DropProgress.
             float4 StreamAt(float seed, float k, float age, out float beadSwell)
             {
                 float n = seed * 17.0 + k * 5.0;
                 float rw = STREAMED_RADIUS;
-                float lateral = (Hash11(n + 1.0) - 0.5) * 1.2 * rw;
-                float start = sqrt(max(rw * rw - lateral * lateral, 0.0)) * 0.55;
-                float maxLength = lerp(0.20, 0.33, Hash11(n + 2.0));
-                float tau = lerp(0.9, 2.6, Hash11(n + 3.0));
-                float width = rw * lerp(0.09, 0.16, Hash11(n + 4.0));
+                float lateral = (Hash11(n + 1.0) - 0.5) * 1.15 * rw;
+                float start = sqrt(max(rw * rw - lateral * lateral, 0.0)) * 0.45;
+                float maxLength = lerp(0.22, 0.35, Hash11(n + 2.0));
+                float tau = lerp(0.9, 2.5, Hash11(n + 3.0));
+                float width = rw * lerp(0.068, 0.118, Hash11(n + 4.0));
                 float runLength = maxLength * (1.0 - exp(-max(age, 0.0) / tau));
 
                 float t0 = 2.5 * tau;
                 float wetAge = min(age, WET_SECONDS);
                 float drops = wetAge > t0 ? DROP_RATE * sqrt(wetAge - t0) : 0.0;
-                // Swells between releases while wet; a dry bead is a fixed blob.
                 beadSwell = age < WET_SECONDS ? frac(drops) : 0.35;
                 return float4(lateral, start, runLength, width);
             }
@@ -130,9 +152,6 @@ Shader "PoSumo/BloodWound"
                 o.positionCS = TransformObjectToHClip(input.positionOS);
                 o.uv = input.uv;
 
-                // Batched sprites arrive with the colour in the vertex stream,
-                // instanced ones in unity_SpriteColor; the product is the
-                // renderer's colour either way.
                 float4 c = float4(input.color) * float4(unity_SpriteColor);
 
                 float age = c.r * c.r * AGE_RANGE;
@@ -159,105 +178,305 @@ Shader "PoSumo/BloodWound"
                 return min(a, b) - h * h * k * 0.25;
             }
 
-            // One stream: a tapering, slightly meandering run ending in a bead.
+            float SegmentSdf(float2 p, float2 a, float2 b)
+            {
+                float2 pa = p - a;
+                float2 ba = b - a;
+                float h = saturate(dot(pa, ba) / max(dot(ba, ba), 1e-6));
+                return length(pa - ba * h);
+            }
+
+            // One meandering capillary rivulet with surface-tension pinching and
+            // a hanging teardrop bead at the tip.
             float StreamSdf(float2 p, float2 dir, float2 across, float4 s, float bead,
                             float seed, float k, float wet)
             {
                 float a = dot(p, dir) - s.y;
                 float lat = dot(p, across) - s.x;
-                // A real run wanders; a ruler-straight one reads as paint.
-                lat -= 0.010 * sin(a * 42.0 + seed * 1.7 + k * 2.1) * saturate(a * 10.0);
                 float runLength = s.z;
+                if (runLength <= 0.008)
+                {
+                    return 1.0;
+                }
+
+                // Multi-harmonic organic wander + gentle noise drift.
+                float nDrift = ValueNoise(float2(a * 16.0 + seed * 1.9, k * 4.3 + seed * 0.7)) - 0.5;
+                lat -= (0.009 * sin(a * 34.0 + seed * 1.7 + k * 2.1)
+                      + 0.0045 * sin(a * 79.0 + seed * 2.9 + k * 3.7)
+                      + 0.005 * nDrift) * saturate(a * 9.0);
+
                 float along = clamp(a, 0.0, runLength);
-                float width = s.w * (1.0 - 0.4 * saturate(along / max(runLength, 1e-3)));
+                float u = saturate(along / max(runLength, 1e-3));
+
+                // Surface-tension narrowing + organic pooling bumps along the run.
+                float pulse = 0.22 * sin(a * 55.0 + seed * 3.1 + k * 1.8);
+                float width = s.w * (1.0 - 0.38 * u + pulse * saturate(u * 3.0));
+
+                // Pinched neck immediately behind the hanging teardrop bead.
+                float neckFactor = exp(-pow((a - (runLength - s.w * 2.2)) / max(s.w * 1.9, 0.004), 2.0));
+                width *= 1.0 - 0.38 * neckFactor * wet;
+                width = max(width, 0.0018);
+
                 float d = length(float2(a - along, lat)) - width;
-                float beadRadius = s.w * lerp(1.0, 0.9 + 0.7 * bead, wet);
-                float d_bead = length(float2(a - runLength, lat)) - beadRadius;
-                return runLength > 0.015 ? SMin(d, d_bead, 0.02) : d;
+
+                // Teardrop bulb at the tip: elongated slightly downward with bead swell.
+                float beadR = s.w * lerp(1.05, 1.05 + 0.85 * bead, wet);
+                float2 beadOffset = float2((a - (runLength + beadR * 0.15)) * 0.82, lat);
+                float dBead = length(beadOffset) - beadR;
+
+                return runLength > 0.015 ? SMin(d, dBead, 0.012) : d;
             }
 
-            float SceneSdf(float2 p, Varyings i)
+            // Delicate secondary micro-capillary branching off stream 0 for heavy cuts.
+            float BranchTrickleSdf(float2 p, float2 dir, float2 across, float4 s0, float seed)
+            {
+                float len0 = s0.z;
+                if (len0 < 0.09)
+                {
+                    return 1.0;
+                }
+                float forkAlong = s0.y + len0 * 0.32;
+                float side = Hash11(seed * 9.1 + 3.0) > 0.5 ? 1.0 : -1.0;
+                float branchLen = len0 * lerp(0.28, 0.48, Hash11(seed * 11.7 + 1.0));
+                float a = dot(p, dir) - forkAlong;
+                float lat = dot(p, across) - s0.x;
+                float u = clamp(a / max(branchLen, 1e-3), 0.0, 1.0);
+                float targetLat = side * (0.018 + 0.014 * u) * sqrt(u);
+                float along = clamp(a, 0.0, branchLen);
+                float w = s0.w * 0.48 * (1.0 - 0.35 * u);
+                return length(float2(a - along, lat - targetLat)) - max(w, 0.0015);
+            }
+
+            // Oriented jagged split laceration + micro-spatter flecks around the cut.
+            float LacerationSdf(float2 p, float2 dir, float2 across, float rw, float strength, float seed, out float cutCore)
+            {
+                float cutAng = (Hash11(seed * 7.3 + 1.1) - 0.5) * 1.15;
+                float ca = cos(cutAng);
+                float sa = sin(cutAng);
+                float2 axis = across * ca + dir * sa;
+                float2 perp = -across * sa + dir * ca;
+
+                // Asymmetric torn split endpoints.
+                float halfLen = rw * lerp(0.55, 0.95, strength);
+                float splitW = rw * lerp(0.16, 0.28, strength);
+                float2 a = -axis * halfLen * lerp(0.85, 1.1, Hash11(seed * 3.1));
+                float2 b =  axis * halfLen * lerp(0.85, 1.1, Hash11(seed * 5.7));
+
+                // Bend the tear slightly so it reads as split skin, not a straight pill.
+                float n1 = ValueNoise(p * 32.0 + seed * 4.7) - 0.5;
+                float n2 = ValueNoise(p * 74.0 + seed * 9.3) - 0.5;
+                float bend = 0.014 * sin(dot(p, axis) * 38.0 + seed * 2.3);
+                float2 wp = p + perp * (bend + n1 * 0.014 + n2 * 0.005);
+
+                float segDist = SegmentSdf(wp, a, b);
+                // Wider gap in the middle of the laceration, pinched sharp at the ends.
+                float alongT = saturate(abs(dot(wp, axis)) / max(halfLen, 1e-3));
+                float localW = splitW * lerp(1.05, 0.25, alongT * alongT);
+                float dCut = segDist - localW;
+                cutCore = segDist - localW * 0.38;
+
+                // Tiny micro-spatter satellite flecks around the cut.
+                float d = dCut;
+                for (int k = 0; k < 5; k++)
+                {
+                    float fk = (float)k;
+                    float ang = Hash11(seed * 13.7 + fk * 7.9) * TWO_PI_F;
+                    float dist = rw * lerp(1.05, 1.85, Hash11(seed * 19.3 + fk * 3.1));
+                    float rad = lerp(0.0045, 0.0125, Hash11(seed * 23.1 + fk * 5.3));
+                    float2 sp = float2(cos(ang), sin(ang)) * dist;
+                    float dFleck = length(p - sp) - rad;
+                    d = min(d, dFleck);
+                }
+                return d;
+            }
+
+            // Directional impact spatter cluster: tight jagged core + radial stretched
+            // satellite droplets + faint translucent skin smear trail.
+            float SpatterSdf(float2 p, float2 dir, float2 across, float rw, float strength, float seed, out float smearMask)
+            {
+                float sAng = Hash11(seed * 6.7 + 2.3) * TWO_PI_F;
+                float2 sDir = float2(cos(sAng), sin(sAng));
+                float2 sPerp = float2(-sDir.y, sDir.x);
+
+                // Tight jagged central splat (much smaller than the old 0.40 disc).
+                float coreR = rw * lerp(0.28, 0.48, strength);
+                float2 cp = p;
+                float ang = atan2(cp.y, cp.x);
+                float nEdge = ValueNoise(cp * 18.0 + seed * 5.1) - 0.5;
+                float nFine = ValueNoise(cp * 44.0 + seed * 11.7) - 0.5;
+                float wobble = 1.0 + 0.14 * sin(3.0 * ang + seed * 0.7)
+                                   + 0.10 * sin(5.0 * ang + seed * 1.9)
+                                   + 0.34 * nEdge + 0.14 * nFine;
+                float d = length(cp) - coreR * wobble;
+
+                // 6 deterministic satellite droplets stretched along their radial travel.
+                for (int k = 0; k < 6; k++)
+                {
+                    float fk = (float)k;
+                    float spread = (Hash11(seed * 11.3 + fk * 8.1) - 0.5) * 2.4;
+                    float rayAng = sAng + spread;
+                    float2 ray = float2(cos(rayAng), sin(rayAng));
+                    float2 rPerp = float2(-ray.y, ray.x);
+                    float dist = lerp(coreR * 1.35, 0.38, Hash11(seed * 17.1 + fk * 4.7));
+                    float rad = lerp(0.011, 0.044, Hash11(seed * 29.3 + fk * 6.3)) * lerp(0.75, 1.15, strength);
+                    float2 dp = p - ray * dist;
+                    float2 stretched = float2(dot(dp, ray) * 0.62, dot(dp, rPerp));
+                    float dDrop = length(stretched) - rad;
+                    d = min(d, dDrop);
+                }
+
+                // Soft translucent directional skin-smear trail behind the splat.
+                float smA = dot(p, -sDir);
+                float smL = dot(p, sPerp);
+                float smNoise = ValueNoise(float2(smA * 14.0 + seed, smL * 32.0 + seed * 2.1));
+                float smAlong = saturate(smA / 0.28) * (1.0 - smoothstep(0.05, 0.30, smA));
+                float smWidth = exp(-pow(smL / max(coreR * 0.95, 0.03), 2.0));
+                smearMask = smAlong * smWidth * smoothstep(0.32, 0.78, smNoise) * 0.42;
+
+                return d;
+            }
+
+            float SceneSdf(float2 p, Varyings i, out float cutCore, out float smearMask)
             {
                 float2 dir = i.shape.xy;
                 float2 across = float2(-dir.y, dir.x);
                 float rw = i.shape.z;
+                float strength = i.shape.w;
                 float streams = i.state.y;
                 float seed = i.state.z;
                 float wet = 1.0 - saturate((i.state.x - WET_SECONDS) / 4.0);
 
-                // Irregular blob: three lobes at different rates, phased by seed.
-                float r = length(p);
-                float ang = atan2(p.y, p.x);
-                float ph = seed * 0.37;
-                // Irregular, NOT symmetric: one strong 3-lobe term read as a
-                // clover and a 13-lobe one as a flower. Mixed low orders with
-                // seed-phased offsets read as a splash.
-                float wobble = 1.0 + 0.08 * sin(2.0 * ang + ph)
-                                   + 0.06 * sin(3.0 * ang + 2.3 * ph)
-                                   + 0.035 * sin(5.0 * ang + 3.7 * ph);
-                float d = r - rw * wobble;
+                cutCore = 1.0;
+                smearMask = 0.0;
 
-                if (streams > 0.5) d = SMin(d, StreamSdf(p, dir, across, i.stream0, i.bead.x, seed, 0.0, wet), 0.03);
-                if (streams > 1.5) d = SMin(d, StreamSdf(p, dir, across, i.stream1, i.bead.y, seed, 1.0, wet), 0.03);
-                if (streams > 2.5) d = SMin(d, StreamSdf(p, dir, across, i.stream2, i.bead.z, seed, 2.0, wet), 0.03);
+                if (streams < 0.5)
+                {
+                    return SpatterSdf(p, dir, across, rw, strength, seed, smearMask);
+                }
+
+                float d = LacerationSdf(p, dir, across, rw, strength, seed, cutCore);
+                if (streams > 0.5) d = SMin(d, StreamSdf(p, dir, across, i.stream0, i.bead.x, seed, 0.0, wet), 0.016);
+                if (streams > 1.5) d = SMin(d, StreamSdf(p, dir, across, i.stream1, i.bead.y, seed, 1.0, wet), 0.016);
+                if (streams > 2.5) d = SMin(d, StreamSdf(p, dir, across, i.stream2, i.bead.z, seed, 2.0, wet), 0.016);
+                if (strength > 0.55 && streams >= 1.5)
+                {
+                    d = SMin(d, BranchTrickleSdf(p, dir, across, i.stream0, seed), 0.009);
+                }
                 return d;
+            }
+
+            // Height field wrapper for central-difference normals.
+            float LiquidHeight(float2 p, Varyings i, float thickScale)
+            {
+                float dummyCore, dummySmear;
+                float d = SceneSdf(p, i, dummyCore, dummySmear);
+                float th = saturate(-d / thickScale);
+                float ripple = (ValueNoise(p * 65.0 + i.state.z * 3.7) - 0.5) * 0.07;
+                return sqrt(th) + ripple * th;
             }
 
             half4 WoundFragment(Varyings i) : SV_Target
             {
                 float2 p = i.uv - 0.5;
-                float d = SceneSdf(p, i);
+                float cutCore, smearMask;
+                float d = SceneSdf(p, i, cutCore, smearMask);
+
+                float strength = i.shape.w;
+                float streams = i.state.y;
+                float dry = i.state.w;
+                float seed = i.state.z;
 
                 float aa = max(fwidth(d), 1e-5);
                 float coverage = saturate(0.5 - d / aa);
-                if (coverage <= 0.0)
+
+                // Subtle erythema/bruise halo around fresh lacerations so the cut
+                // melts into the skin photo instead of looking pasted on.
+                float halo = 0.0;
+                if (streams > 0.5 && d > 0.0 && d < 0.048)
+                {
+                    float ht = 1.0 - saturate(d / 0.048);
+                    float hn = 0.65 + 0.35 * ValueNoise(p * 28.0 + seed * 2.3);
+                    halo = ht * ht * hn * lerp(0.14, 0.28, strength);
+                }
+
+                float totalBgAlpha = max(halo, smearMask * lerp(0.55, 0.85, strength) * (1.0 - dry * 0.35));
+                if (coverage <= 0.0 && totalBgAlpha <= 0.005)
                 {
                     discard;
                 }
 
-                // Meniscus height: thin at the edge, rounded, flat-ish on top.
-                float thickScale = i.state.y > 0.5 ? 0.03 : 0.05;
+                // Background-only pixel (erythema halo or translucent skin smear).
+                if (coverage <= 0.001)
+                {
+                    float3 bgCol = streams > 0.5
+                        ? _HaloColor.rgb
+                        : lerp(_ThinColor.rgb * 0.75, _DriedColor.rgb, dry * 0.7);
+                    return half4(bgCol, totalBgAlpha * _Color.a);
+                }
+
+                // Meniscus height & central-difference normal (with subtle micro-ripple).
+                float thickScale = streams > 0.5 ? 0.018 : 0.036;
                 float th = saturate(-d / thickScale);
+                float nCoag = ValueNoise(p * 46.0 + seed * 7.1);
                 float h = sqrt(th);
 
-                // Normal from the height field (forward differences in UV).
-                const float E = 0.004;
-                float hx = sqrt(saturate(-SceneSdf(p + float2(E, 0.0), i) / thickScale));
-                float hy = sqrt(saturate(-SceneSdf(p + float2(0.0, E), i) / thickScale));
-                float2 grad = float2(hx - h, hy - h) / E;
-                float3 n = normalize(float3(-grad * 0.035, 1.0));
+                const float E = 0.0035;
+                float hxP = LiquidHeight(p + float2(E, 0.0), i, thickScale);
+                float hxM = LiquidHeight(p - float2(E, 0.0), i, thickScale);
+                float hyP = LiquidHeight(p + float2(0.0, E), i, thickScale);
+                float hyM = LiquidHeight(p - float2(0.0, E), i, thickScale);
+                float2 grad = float2(hxP - hxM, hyP - hyM) / (2.0 * E);
+                float3 n = normalize(float3(-grad * 0.028, 1.0));
 
-                // Light from world-up-and-across: the run direction IS world down.
+                // Light from world-up-and-across (run direction IS world down).
                 float2 dir = i.shape.xy;
                 float2 across = float2(-dir.y, dir.x);
-                // Grazing (z 0.35), so the FLAT top of a pool does not catch the
-                // glint: in linear space a +0.06 white wash over the plateau
-                // turned deep red into pale pink. Only the curved meniscus,
-                // tilted toward the light, should shine.
-                float3 L = normalize(float3(-dir * 0.75 + across * 0.35, 0.35));
-                float3 H = normalize(L + float3(0.0, 0.0, 1.0));
+                float3 L = normalize(float3(-dir * 0.78 + across * 0.32, 0.42));
+                float3 V = float3(0.0, 0.0, 1.0);
+                float3 H = normalize(L + V);
                 float ndl = saturate(dot(n, L));
-
-                float dry = i.state.w;
-                float wetness = (1.0 - dry) * (1.0 - dry);
                 float nh = saturate(dot(n, H));
-                float spec = pow(nh, 80.0) * 1.2 + pow(nh, 30.0) * 0.12;
-                spec *= wetness * _Gloss;
 
-                float3 col = lerp(_ThinColor.rgb, _ThickColor.rgb, h);
-                col = lerp(col, _DriedColor.rgb * (0.85 + 0.3 * h), dry * 0.85);
-                // Coffee ring: dried blood concentrates at the rim.
-                float ring = smoothstep(0.02, 0.18, th) * (1.0 - smoothstep(0.18, 0.45, th));
-                col *= 1.0 - 0.35 * ring * dry;
+                // Dual-lobe wet Fresnel specular: razor-sharp pinpoint glint strictly
+                // on curved meniscus/beads + soft grazing Fresnel edge sheen.
+                float wetness = pow(1.0 - dry, 2.2);
+                float fresnel = pow(1.0 - saturate(n.z), 3.0);
+                float specSharp = pow(nh, 120.0) * 1.65;
+                float specBroad = fresnel * 0.28;
+                float spec = (specSharp + specBroad) * wetness * _Gloss;
 
-                col = col * (0.85 + 0.35 * ndl) + spec * float3(1.0, 0.9, 0.88);
+                // Beer-Lambert hemoglobin absorption: thin film -> thick pool -> clotted fissure.
+                float absorption = saturate(h * 0.80 + nCoag * 0.20);
+                float3 wetCol = lerp(_ThinColor.rgb, _ThickColor.rgb, smoothstep(0.18, 0.88, absorption));
+                float fissureMask = streams > 0.5 ? saturate(1.0 - cutCore / 0.006) : 0.0;
+                wetCol = lerp(wetCol, _CoreColor.rgb, fissureMask * 0.78);
 
-                // Thin film is translucent; a pool, or a dried crust, is nearly
-                // opaque. A dried decal at 0.6 alpha over peach skin read as a
-                // pale pink scab, not blood.
-                float body = lerp(0.86, 0.98, max(h, dry * 0.8));
-                float alpha = coverage * body * lerp(0.8, 1.0, i.shape.w) * _Color.a;
-                return half4(col, alpha);
+                // Drying: oxidize toward dark matte brownish-red with granular variation
+                // and a concentrated dark "coffee-ring" coagulation crust at the rim.
+                float3 dryCol = _DriedColor.rgb * (0.76 + 0.44 * nCoag);
+                float3 col = lerp(wetCol, dryCol, dry * 0.88);
+                float ring = smoothstep(0.02, 0.16, th) * (1.0 - smoothstep(0.16, 0.42, th));
+                col *= 1.0 - 0.48 * ring * dry;
+
+                // Apply diffuse shading + restrained specular highlight.
+                col = col * (0.86 + 0.36 * ndl) + spec * float3(1.0, 0.88, 0.84);
+
+                // Realistic translucency: thin edges show pores/skin beneath;
+                // thick fissures, swollen beads, and dried crusts sit nearly opaque.
+                float bodyAlpha = lerp(0.46, 0.90, smoothstep(0.02, 0.72, h));
+                bodyAlpha = max(bodyAlpha, fissureMask * 0.96);
+                bodyAlpha = lerp(bodyAlpha, max(bodyAlpha, 0.88), dry * 0.65);
+
+                float alpha = coverage * bodyAlpha * lerp(0.76, 1.0, strength);
+                // Composite halo/smear cleanly underneath antialiased edges.
+                if (totalBgAlpha > alpha && coverage < 1.0)
+                {
+                    float3 bgCol = streams > 0.5 ? _HaloColor.rgb : _ThinColor.rgb * 0.75;
+                    col = lerp(bgCol, col, coverage);
+                    alpha = max(alpha, totalBgAlpha);
+                }
+
+                return half4(col, alpha * _Color.a);
             }
             ENDHLSL
         }

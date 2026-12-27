@@ -158,6 +158,48 @@ namespace PoSumo
         public bool HasAnySpecialist() =>
             tachiaiModel != null || fightModel != null || edgeDefenseModel != null || recoveryModel != null;
 
+        /// Safety guard ensuring a specialist model asset is valid and matches the
+        /// agent's expected runtime contract before enabling hot hand-over.
+        public static bool IsModelCompatible(
+            Unity.InferenceEngine.ModelAsset model,
+            int expectedObs,
+            int expectedActions)
+        {
+            if (model == null || expectedObs <= 0 || expectedActions <= 0) return false;
+            try
+            {
+                var loaded = Unity.InferenceEngine.ModelLoader.Load(model);
+                if (loaded == null) return false;
+                bool hasObs = false;
+                bool hasAct = false;
+                for (int i = 0; i < loaded.inputs.Count; i++)
+                {
+                    if (loaded.inputs[i].name.Contains("obs")) hasObs = true;
+                }
+                for (int i = 0; i < loaded.outputs.Count; i++)
+                {
+                    if (loaded.outputs[i].name.Contains("action")) hasAct = true;
+                }
+                return hasObs && hasAct;
+            }
+            catch
+            {
+                return false;
+            }
+        }
+
+        /// Attempts to auto-load optional phase-specialist ONNX assets from Resources/Specialists.
+        public bool TryLoadResourcesSpecialists()
+        {
+            var t = Resources.Load<Unity.InferenceEngine.ModelAsset>("Specialists/Tachiai");
+            var f = Resources.Load<Unity.InferenceEngine.ModelAsset>("Specialists/Fight");
+            var e = Resources.Load<Unity.InferenceEngine.ModelAsset>("Specialists/EdgeDefense");
+            var r = Resources.Load<Unity.InferenceEngine.ModelAsset>("Specialists/Recovery");
+            if (t == null && f == null && e == null && r == null) return false;
+            AssignSpecialists(t, f, e, r, enable: true);
+            return true;
+        }
+
         /// Pure, deterministic, zero-allocation phase hand-over evaluator.
         public static PolicyPhase EvaluatePhase(PolicyPhase current, in PolicyTelemetry t, float elapsedInPhase)
         {

@@ -111,7 +111,6 @@ namespace PoSumo
             // the documented way a scene load poisons the next bout.
             Systems_BodyDamage.Knockout += OnKnockout;
             Systems_BodyDamage.Dismembered += OnDismembered;
-            Systems_ArenaMutators.Telegraphed += OnMutator;
             _subscribed = true;
         }
 
@@ -128,7 +127,6 @@ namespace PoSumo
             }
             Systems_BodyDamage.Knockout -= OnKnockout;
             Systems_BodyDamage.Dismembered -= OnDismembered;
-            Systems_ArenaMutators.Telegraphed -= OnMutator;
             _subscribed = false;
         }
 
@@ -190,7 +188,8 @@ namespace PoSumo
             _line.style.textShadow = Systems_UiKit.Outline;
             pill.Add(_line);
 
-            _panel.style.display = DisplayStyle.None;
+            Systems_UiMotion.ConfigureGpuTransitions(_panel, 0.22f);
+            Systems_UiMotion.SetDrawerVisible(_panel, false, 0f, -14f);
             _panel.NoPickTree();
             _hud.Stage.Add(_panel);
         }
@@ -217,7 +216,7 @@ namespace PoSumo
             if (showing && Time.unscaledTime >= _hideAt)
             {
                 _hideAt = -1f;
-                if (_panel != null) _panel.style.display = DisplayStyle.None;
+                if (_panel != null) Systems_UiMotion.SetDrawerVisible(_panel, false, 0f, -14f);
                 _nextAllowed = Time.unscaledTime + MIN_GAP;
             }
 
@@ -240,8 +239,7 @@ namespace PoSumo
         {
             if (_panel == null || _line == null) return;
             _line.text = line;
-            _panel.style.display = DisplayStyle.Flex;
-            _panel.FadeIn();
+            Systems_UiMotion.SetDrawerVisible(_panel, true, 0f, -14f);
             _hideAt = Time.unscaledTime + SHOW_SECONDS;
         }
 
@@ -331,18 +329,7 @@ namespace PoSumo
             if (!_saidOpening)
             {
                 _saidOpening = true;
-                string story = Systems_Storylines.PreFight(
-                    Behaviour(_manager != null ? _manager.wrestlerA : null),
-                    Behaviour(_manager != null ? _manager.wrestlerB : null),
-                    NameA(), NameB());
-                if (story != null)
-                {
-                    Enqueue(story);
-                }
-                else
-                {
-                    Enqueue("FIRST TO " + _manager.PointsToWin);
-                }
+                Enqueue("FIRST TO " + _manager.PointsToWin);
             }
             else
             {

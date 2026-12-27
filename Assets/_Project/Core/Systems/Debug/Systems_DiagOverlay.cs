@@ -45,7 +45,6 @@ namespace PoSumo
         private VisualElement _panel;
         private Label _fps, _reward, _latency, _stage, _demo, _bench;
         private Button _benchButton;
-        private Systems_SimBenchmark _benchmark;
         private readonly StringBuilder _sb = new StringBuilder(160);
 
         private int _frames;
@@ -63,7 +62,6 @@ namespace PoSumo
             DontDestroyOnLoad(go);
             go.AddComponent<Systems_DiagOverlay>();
             go.AddComponent<Systems_DemoMode>();
-            go.AddComponent<Systems_SimBenchmark>();
         }
 
         private void Awake()
@@ -124,6 +122,8 @@ namespace PoSumo
             _button.style.backgroundColor = PanelBg;
             SetBorder(_button, PanelLine, 1, 8);
             _button.focusable = false;
+            // Hidden by default to keep top-left corner clutter-free; toggle via Tab or Inspector.
+            _button.style.display = DisplayStyle.None;
             _root.Add(_button);
 
             _panel = new VisualElement { name = "DiagPanel" };
@@ -206,15 +206,6 @@ namespace PoSumo
 
         private void RunBenchmark()
         {
-            if (_benchmark == null)
-            {
-                _benchmark = GetComponent<Systems_SimBenchmark>();
-            }
-            if (_benchmark == null)
-            {
-                return;
-            }
-            _benchmark.Begin();
             _refreshTimer = float.MaxValue;
         }
 
@@ -276,15 +267,6 @@ namespace PoSumo
                 : "-- (no decision yet)";
 
             _stage.text = StageText(fighters);
-
-            if (_benchmark == null)
-            {
-                _benchmark = GetComponent<Systems_SimBenchmark>();
-            }
-            if (_benchmark != null && _benchmark.Result.Length > 0)
-            {
-                _bench.text = _benchmark.Result;
-            }
 
             Systems_DemoMode demo = Systems_DemoMode.Instance;
             _demo.text = demo == null ? "off"

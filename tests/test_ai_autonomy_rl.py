@@ -6,10 +6,8 @@ import struct
 from pathlib import Path
 
 from scripts import (
-    azure_spot_train,
     generate_match_recaps,
     optimize_onnx_policy,
-    prioritized_selfplay,
     read_binary_action_log,
     rl_preflight_gate,
 )
@@ -27,24 +25,6 @@ def test_rl_preflight_gate_passes_on_active_8_fighter_repo():
     assert good_gate.passed
     bad_nan = rl_preflight_gate.evaluate_graduation_gate(0.75, 1300.0, 1200.0, nan_inf_count=1)
     assert not bad_nan.passed
-
-
-def test_prioritized_selfplay_weights_and_swiss_round():
-    standings = [
-        prioritized_selfplay.FighterStanding(name, 1200.0 + i * 20.0, i, 7 - i)
-        for i, name in enumerate(prioritized_selfplay.DEFAULT_ROSTER)
-    ]
-    weights = prioritized_selfplay.compute_selfplay_weights(standings, "Matt")
-    assert len(weights) == 7
-    assert abs(sum(w for _, w in weights) - 1.0) < 1e-6
-
-    r1 = prioritized_selfplay.plan_swiss_round(standings)
-    assert len(r1) == 4
-    played = {prioritized_selfplay.canonical_pair(str(b["fighter_a"]), str(b["fighter_b"])) for b in r1}
-    r2 = prioritized_selfplay.plan_swiss_round(standings, played)
-    assert len(r2) == 4
-    for bout in r2:
-        assert not bout["rematch"]
 
 
 def test_optimize_onnx_policy_counts_and_distills():
@@ -91,23 +71,6 @@ def test_read_binary_action_log_roundtrip(tmp_path: Path):
         raise AssertionError("Expected ValueError for invalid magic")
     except ValueError:
         pass
-
-
-def test_azure_spot_train_prefers_local_then_azure_spot_with_budget_cap():
-    local_plan = azure_spot_train.plan_training_burst("Matt", "matt_local", target_steps=500_000)
-    assert local_plan.execution_target == "local"
-    assert local_plan.estimated_cost_usd == 0.0
-
-    azure_plan = azure_spot_train.plan_training_burst("Matt", "matt_burst", target_steps=5_000_000, provider="azure")
-    assert azure_plan.execution_target == "azure"
-    assert azure_plan.within_budget
-    spec = azure_spot_train.build_spot_job_spec(azure_plan, "Training/configs/MattUnique01.yaml")
-    assert spec["resources"]["properties"]["compute_tier"] == "low_priority"
-
-    google_plan = azure_spot_train.plan_training_burst("Matt", "matt_gcp", target_steps=5_000_000, provider="google")
-    assert google_plan.execution_target == "google"
-    g_spec = azure_spot_train.build_spot_job_spec(google_plan, "Training/configs/MattUnique01.yaml")
-    assert g_spec["jobSpec"]["scheduling"]["strategy"] == "SPOT"
 
 
 def test_generate_match_recaps_caches_locally_at_zero_runtime_cost(tmp_path: Path):

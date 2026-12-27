@@ -1,31 +1,20 @@
 // Arterial stream: the ribbon that connects a jet's particles into one column
 // of liquid (ParticleSystem trails, Ribbon mode — see Systems_BloodJets).
 //
-// UV from the ribbon: x runs ALONG the stream (stretched over its whole length,
-// 0 at the newest particle = the wound), y runs ACROSS it.
-//
-// Three things sell it as a liquid jet rather than a red line:
-//   - CYLINDER shading across the width: dark core, translucent bright edges and
-//     a specular streak running down one side;
-//   - RAYLEIGH-PLATEAU breakup: a real jet necks into beads as it travels. The
-//     width is modulated by a wave scrolling away from the wound, weak near the
-//     cut where the column is still coherent and strong towards the end;
-//   - the tail thins and frays into nothing, which is where the droplet particles
-//     emitted alongside it take over.
-//
-// Vertex colour (from the particles, inherited by the ribbon) is the red and the
-// pulse — the jet emits brighter, thicker blood on each heartbeat.
+// Calibrated deep arterial/venous palette (replaces the over-bright *1.6 wash),
+// 3-harmonic Rayleigh-Plateau surface-tension necking, fraying tail breakup,
+// Beer-Lambert cylindrical depth, and a crisp Fresnel wet rim streak.
 
 Shader "PoSumo/BloodStream"
 {
     Properties
     {
-        _CoreColor("Core", Color) = (0.50, 0.02, 0.03, 1)
-        _EdgeColor("Edge", Color) = (0.85, 0.09, 0.08, 1)
-        _Gloss("Gloss", Range(0, 2)) = 0.8
-        _Beading("Beading", Range(0, 1)) = 0.3
-        _BeadFrequency("Bead Frequency", Float) = 26
-        _FlowSpeed("Flow Speed", Float) = 9
+        _CoreColor("Core", Color) = (0.14, 0.004, 0.006, 1)
+        _EdgeColor("Edge", Color) = (0.52, 0.022, 0.02, 1)
+        _Gloss("Gloss", Range(0, 2)) = 1.05
+        _Beading("Beading", Range(0, 1)) = 0.34
+        _BeadFrequency("Bead Frequency", Float) = 28
+        _FlowSpeed("Flow Speed", Float) = 10
     }
 
     SubShader
@@ -81,13 +70,15 @@ Shader "PoSumo/BloodStream"
                 float along = input.uv.x;
                 float across = input.uv.y * 2.0 - 1.0;
 
-                // Necking: coherent at the wound, beading further out.
-                float growth = smoothstep(0.05, 0.6, along);
-                float wave = sin(along * _BeadFrequency - _Time.y * _FlowSpeed);
-                float wave2 = sin(along * _BeadFrequency * 2.3 - _Time.y * _FlowSpeed * 1.7 + 1.3);
-                float radius = 1.0 - _Beading * growth * (0.5 + 0.35 * wave + 0.15 * wave2);
-                // Fray to nothing at the tail.
-                radius *= 1.0 - smoothstep(0.82, 1.0, along);
+                // 3-harmonic Rayleigh-Plateau breakup: coherent at the wound,
+                // necking into irregular beads as the column travels.
+                float growth = smoothstep(0.05, 0.65, along);
+                float wave1 = sin(along * _BeadFrequency - _Time.y * _FlowSpeed);
+                float wave2 = sin(along * _BeadFrequency * 2.31 - _Time.y * _FlowSpeed * 1.72 + 1.3);
+                float wave3 = sin(along * _BeadFrequency * 3.77 - _Time.y * _FlowSpeed * 2.35 + 2.8);
+                float radius = 1.0 - _Beading * growth * (0.48 + 0.30 * wave1 + 0.14 * wave2 + 0.08 * wave3);
+                // Fray cleanly to nothing at the tail.
+                radius *= 1.0 - smoothstep(0.76, 1.0, along);
 
                 float a = abs(across);
                 float aa = max(fwidth(across), 1e-4);
@@ -97,16 +88,19 @@ Shader "PoSumo/BloodStream"
                     discard;
                 }
 
-                // Cylinder across the width.
+                // Beer-Lambert cylindrical depth: translucent arterial edge -> dark oxblood core.
                 float t = saturate(a / max(radius, 1e-3));
                 float depth = sqrt(saturate(1.0 - t * t));
-                half3 col = lerp(_EdgeColor.rgb, _CoreColor.rgb, depth);
-                col *= input.color.rgb * 1.6h;
-                // Specular streak down one flank.
-                float streak = pow(saturate(1.0 - abs(across / max(radius, 1e-3) + 0.4) * 2.6), 4.0);
-                col += streak * _Gloss * 0.55h * depth;
+                half3 tint = lerp(half3(1.0h, 1.0h, 1.0h), input.color.rgb * 1.15h, 0.45h);
+                half3 col = lerp(_EdgeColor.rgb, _CoreColor.rgb, smoothstep(0.05, 0.85, depth)) * tint;
 
-                return half4(col, coverage * lerp(0.75, 0.97, depth) * input.color.a);
+                // Crisp Fresnel wet rim streak down the lit flank.
+                float streak = pow(saturate(1.0 - abs(across / max(radius, 1e-3) + 0.42) * 3.2), 6.0);
+                float fresnel = pow(1.0 - depth, 2.5);
+                col += (streak * 0.72h + fresnel * 0.16h) * _Gloss * half3(1.0h, 0.88h, 0.84h);
+
+                half alpha = coverage * lerp(0.62h, 0.96h, (half)depth) * input.color.a;
+                return half4(col, alpha);
             }
             ENDHLSL
         }

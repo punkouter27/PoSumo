@@ -15,89 +15,6 @@ namespace PoSumo.Tests.EditMode
     public sealed class BracketPersistenceMatrixTests
     {
         [Test]
-        public void BracketScheduler_SingleElimination_HandlesByesAndDeterministicSeeding()
-        {
-            var entrants = new[]
-            {
-                new Systems_BracketScheduler.Entrant("Matt", 1400),
-                new Systems_BracketScheduler.Entrant("Kim", 1300),
-                new Systems_BracketScheduler.Entrant("Nick", 1250),
-                new Systems_BracketScheduler.Entrant("Grandma", 1200),
-                new Systems_BracketScheduler.Entrant("Alan", 1100),
-            };
-            var sched = new Systems_BracketScheduler(Systems_BracketScheduler.Format.SingleElimination, entrants);
-            Assert.AreEqual("Matt", sched.SeededEntrants[0].Id);
-            Assert.AreEqual(1, sched.SeededEntrants[0].Seed);
-
-            int safety = 0;
-            while (!sched.IsComplete && safety++ < 32)
-            {
-                var next = sched.GetNextPendingMatch();
-                Assert.NotNull(next);
-                // Report draw on first match to verify deterministic higher-seed tie-break.
-                sched.ReportResult(next.MatchId, safety == 1 ? null : next.EntrantIds[0]);
-            }
-
-            Assert.IsTrue(sched.IsComplete);
-            Assert.IsFalse(string.IsNullOrEmpty(sched.ChampionId));
-        }
-
-        [Test]
-        public void BracketScheduler_DoubleElimination_CrowsChampionWithLowerBracketAndReset()
-        {
-            var entrants = new[]
-            {
-                new Systems_BracketScheduler.Entrant("A", 1400),
-                new Systems_BracketScheduler.Entrant("B", 1300),
-                new Systems_BracketScheduler.Entrant("C", 1200),
-                new Systems_BracketScheduler.Entrant("D", 1100),
-            };
-            var sched = new Systems_BracketScheduler(Systems_BracketScheduler.Format.DoubleElimination, entrants);
-
-            bool sawGrandFinal = false;
-            int safety = 0;
-            while (!sched.IsComplete && safety++ < 32)
-            {
-                var next = sched.GetNextPendingMatch();
-                Assert.NotNull(next);
-                if (next.Lane == Systems_BracketScheduler.BracketLane.GrandFinal)
-                {
-                    sawGrandFinal = true;
-                    // Lower-bracket winner wins first Grand Final -> triggers bracket reset!
-                    sched.ReportResult(next.MatchId, next.EntrantIds[1]);
-                }
-                else
-                {
-                    sched.ReportResult(next.MatchId, next.EntrantIds[0]);
-                }
-            }
-
-            Assert.IsTrue(sawGrandFinal);
-            Assert.IsTrue(sched.IsComplete);
-        }
-
-        [Test]
-        public void BracketScheduler_FreeForAll_ComputesStandingsAndChampion()
-        {
-            var entrants = new[]
-            {
-                new Systems_BracketScheduler.Entrant("Matt", 1300),
-                new Systems_BracketScheduler.Entrant("Kim", 1250),
-                new Systems_BracketScheduler.Entrant("Nick", 1200),
-                new Systems_BracketScheduler.Entrant("Grandma", 1150),
-            };
-            var sched = new Systems_BracketScheduler(Systems_BracketScheduler.Format.FreeForAll, entrants, ffaHeatSize: 4);
-            var heat = sched.GetNextPendingMatch();
-            Assert.NotNull(heat);
-            Assert.AreEqual(4, heat.EntrantIds.Count);
-
-            sched.ReportFfaHeatResult(heat.MatchId, new[] { "Kim", "Matt", "Grandma", "Nick" });
-            Assert.IsTrue(sched.IsComplete);
-            Assert.AreEqual("Kim", sched.ChampionId);
-            Assert.AreEqual(4, sched.GetFfaStandings()["Kim"]);
-        }
-
-        [Test]
         public void SimSpeedController_PreservesFixedDeltaTimeAcrossAllPresetsAndFastForward()
         {
             float origScale = Time.timeScale;
@@ -214,45 +131,6 @@ namespace PoSumo.Tests.EditMode
             {
                 if (Directory.Exists(dir)) Directory.Delete(dir, true);
             }
-        }
-
-        [Test]
-        public void DynamicRosterGrid_RendersAllSlotStatesWithZeroLayoutShift()
-        {
-            var grid = new Systems_DynamicRosterGrid(totalSlots: 4);
-            var descriptors = new[]
-            {
-                new Systems_DynamicRosterGrid.SlotDescriptor
-                {
-                    State = Systems_DynamicRosterGrid.SlotState.Occupied,
-                    AgentId = "Matt",
-                    DisplayName = "MATT",
-                    Archetype = "Balanced",
-                    Elo = 1248.0,
-                    StatusLabel = "READY",
-                    Validation = Systems_DynamicRosterGrid.LoadValidationState.Valid,
-                },
-                new Systems_DynamicRosterGrid.SlotDescriptor { State = Systems_DynamicRosterGrid.SlotState.Unassigned },
-                new Systems_DynamicRosterGrid.SlotDescriptor { State = Systems_DynamicRosterGrid.SlotState.Locked },
-                new Systems_DynamicRosterGrid.SlotDescriptor { State = Systems_DynamicRosterGrid.SlotState.Loading },
-            };
-
-            grid.Populate(descriptors);
-            Assert.AreEqual(4, grid.SlotElements.Count);
-            Assert.AreEqual("MATT", grid.SlotElements[0].Q<Label>("SlotTitle").text);
-            Assert.AreEqual("ELO 1248", grid.SlotElements[0].Q<Label>("EloBadge").text);
-            Assert.AreEqual("STATE: UNASSIGNED", grid.SlotElements[1].Q<Label>("SlotStatus").text);
-            Assert.AreEqual("STATE: LOCKED", grid.SlotElements[2].Q<Label>("SlotStatus").text);
-            Assert.AreEqual("STATE: LOADING", grid.SlotElements[3].Q<Label>("SlotStatus").text);
-
-            // Transition Loading -> Occupied preserves identical fixed slot dimensions (zero layout shift).
-            float wBefore = grid.SlotElements[3].style.width.value.value;
-            float hBefore = grid.SlotElements[3].style.height.value.value;
-            descriptors[3].State = Systems_DynamicRosterGrid.SlotState.Occupied;
-            descriptors[3].DisplayName = "KIM";
-            grid.Populate(descriptors);
-            Assert.AreEqual(wBefore, grid.SlotElements[3].style.width.value.value);
-            Assert.AreEqual(hBefore, grid.SlotElements[3].style.height.value.value);
         }
 
         [Test]

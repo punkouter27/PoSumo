@@ -268,7 +268,7 @@ namespace PoSumo
         public bool enableArenaMutators = true;
         [Tooltip("Biometrics card in the dock: a 27-second stamina history per fighter plus peak impact delivered and the crowd-adrenaline peak, drawn PerfHud-style as fixed ring bars written only when a value moves. Read-only with respect to the fight.")]
         public bool enableBiometrics = true;
-        [Tooltip("Record every fighter's actions and state via Systems_BinaryActionLogger (zero-GC POSB format). Read-only w.r.t. the fight.")]
+        [Tooltip("Legacy flag retained for asset serialization compatibility.")]
         public bool enableActionLog = true;
 
         /// <summary>Single coarse visual quality preset gating optional GPU/shader passes on top of the base lighting rig.</summary>

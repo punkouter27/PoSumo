@@ -14,6 +14,7 @@ namespace PoSumo
     {
         public const float MIN_TOUCH_TARGET_PX = 44f;
         public const float WCAG_AA_CONTRAST_RATIO = 4.5f;
+        public static bool UsesCompositedTransitions => CompositedProps.Count == 3;
 
         private static readonly List<StylePropertyName> CompositedProps = new List<StylePropertyName>
         {

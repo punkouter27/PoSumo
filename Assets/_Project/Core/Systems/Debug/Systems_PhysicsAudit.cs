@@ -84,6 +84,17 @@ namespace PoSumo
             }
         }
 
+        public static Systems_PhysicsAudit Current { get; private set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetAuditStatics() => Current = null;
+
+        public long LiveAgentOverlaps => _agentAgent.Visible;
+        public long LiveSelfOverlaps => _self.Visible;
+        public float LiveMaxPenetrationMm => Mathf.Max(_agentAgent.MaxDepth, Mathf.Max(_agentScene.MaxDepth, _self.MaxDepth)) * 1000f;
+        public float LiveSimulateMeanMs => _simulateSamples > 0 ? (float)(_simulateSumMs / _simulateSamples) : 0f;
+        public float LiveTunnelRatio => _maxTunnelRatio;
+
         private readonly Lane _agentAgent = new Lane { Name = "agent-agent" };
         private readonly Lane _agentScene = new Lane { Name = "agent-scene" };
         private readonly Lane _self = new Lane { Name = "self" };
@@ -118,6 +129,7 @@ namespace PoSumo
 
         private void Start()
         {
+            Current = this;
             _manager = FindAnyObjectByType<Systems_GameMatchManager>();
             if (_manager == null || _manager.wrestlerA == null || _manager.wrestlerB == null)
             {
@@ -153,6 +165,7 @@ namespace PoSumo
 
         private void OnDestroy()
         {
+            if (Current == this) Current = null;
             if (_manager != null)
             {
                 _manager.MatchEnded -= OnMatchEnded;

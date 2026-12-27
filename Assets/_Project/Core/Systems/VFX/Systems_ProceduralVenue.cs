@@ -1,14 +1,11 @@
 using System.Collections.Generic;
-using Unity.Mathematics;
 using UnityEngine;
-using UnityEngine.Splines;
 
 namespace PoSumo
 {
     /// Seed-driven Procedural Content Generation (PCG) for PoSumo venues (item #18).
-    /// Generates distinct sumo hall dressing per bout/tournament round using `Unity.Splines`
-    /// (catenary overhead roof garlands, procedural ceremonial banners, and venue palette themes)
-    /// while strictly leaving `Systems_SumoArena`'s physical `ringHalfWidth` and colliders untouched.
+    /// Generates distinct sumo hall dressing per bout/tournament round using analytical
+    /// quadratic Bezier curves (no Unity.Splines package dependency).
     public sealed class Systems_ProceduralVenue : MonoBehaviour
     {
         public enum VenueTheme
@@ -140,11 +137,10 @@ namespace PoSumo
 
         private void BuildSplineGarland(Vector3 home, int seed)
         {
-            var spline = new Spline();
             float sag = 0.55f + (Mathf.Abs(seed) % 3) * 0.15f;
-            spline.Add(new BezierKnot(new float3(home.x - 5.4f, home.y + 4.8f, 0f)));
-            spline.Add(new BezierKnot(new float3(home.x, home.y + 4.8f - sag, 0f)));
-            spline.Add(new BezierKnot(new float3(home.x + 5.4f, home.y + 4.8f, 0f)));
+            Vector3 p0 = new Vector3(home.x - 5.4f, home.y + 4.8f, 0f);
+            Vector3 p1 = new Vector3(home.x, home.y + 4.8f - sag, 0f);
+            Vector3 p2 = new Vector3(home.x + 5.4f, home.y + 4.8f, 0f);
 
             var go = new GameObject("PCG_SplineGarland");
             go.transform.SetParent(transform, false);
@@ -162,8 +158,9 @@ namespace PoSumo
             for (int i = 0; i < samples; i++)
             {
                 float t = i / (float)(samples - 1);
-                float3 pos = SplineUtility.EvaluatePosition(spline, t);
-                lr.SetPosition(i, new Vector3(pos.x, pos.y, 0f));
+                float u = 1f - t;
+                Vector3 pos = u * u * p0 + 2f * u * t * p1 + t * t * p2;
+                lr.SetPosition(i, pos);
             }
             _generated.Add(go);
         }

@@ -16,7 +16,7 @@ namespace PoSumo
         public Agent_BipedBody body;
 
         [Tooltip("Half-width multiplier relative to the fighter's widthScale.")]
-        public float torsoHalfWidth = 0.20f;
+        public float torsoHalfWidth = 0.175f;
 
         private sealed class RibbonMesh
         {
@@ -137,7 +137,8 @@ namespace PoSumo
                 new[] { 12, 13 }, new[] { 0.054f, 0.046f }, true);
 
             // Visual neck bridge connecting Chest top to Head base (hidden on decapitation).
-            _neck = CreateRibbon("SkinnedNeck", NECK_ROWS, 1,
+            // sortingOrder 0 keeps chest/torso blood decals (sortingOrder 1) cleanly on top.
+            _neck = CreateRibbon("SkinnedNeck", NECK_ROWS, 0,
                 new[] { 9 }, new[] { 0.078f, 0.072f, 0.068f }, false);
 
             UpdateAllMeshes();
@@ -202,7 +203,7 @@ namespace PoSumo
                 _torso.Verts[r * 2 + 1] = localR;
 
                 Color c = SampleSegmentColor(_torso.PartIndices, t);
-                c.a = 0.88f;
+                c.a = 0.78f;
                 _torso.Colors[r * 2] = c;
                 _torso.Colors[r * 2 + 1] = c;
             }
@@ -263,7 +264,7 @@ namespace PoSumo
                 ribbon.Verts[r * 2 + 1] = localR;
 
                 Color c = SampleSegmentColor(idx, t);
-                c.a = 0.85f;
+                c.a = 0.78f;
                 ribbon.Colors[r * 2] = c;
                 ribbon.Colors[r * 2 + 1] = c;
             }

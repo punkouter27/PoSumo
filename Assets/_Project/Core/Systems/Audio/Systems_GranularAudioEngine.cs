@@ -22,8 +22,18 @@ namespace PoSumo
         [Range(0.5f, 1f)] public float limiterThreshold = 0.88f;
         [Range(0.25f, 1f)] public float voiceDuckAmount = 0.62f;
 
+        public enum SurfaceKind
+        {
+            ClayGrit = 0,
+            TawaraStraw = 1,
+            MawashiSilk = 2,
+            WoodClap = 3,
+        }
+
         private const int GRAIN_POOL = 8;
         private const int SAMPLE_RATE_DEFAULT = 44100;
+        private static readonly System.Collections.Generic.Dictionary<int, AudioClip> GrainBank = new System.Collections.Generic.Dictionary<int, AudioClip>();
+        private float _nextWebGlGrainAt;
 
         private struct Grain
         {
@@ -49,7 +59,15 @@ namespace PoSumo
         private Agent_BipedBody _bodyB;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
-        private static void ResetStatics() => SidechainDuckGain = 1f;
+        private static void ResetStatics()
+        {
+            SidechainDuckGain = 1f;
+            foreach (AudioClip clip in GrainBank.Values)
+            {
+                if (clip != null) Destroy(clip);
+            }
+            GrainBank.Clear();
+        }
 
         private void OnEnable() => Systems_FighterVoice.LineStarted += OnVoiceLineStarted;
 
@@ -69,12 +87,12 @@ namespace PoSumo
                 _bodyB = _manager.wrestlerB != null ? _manager.wrestlerB.GetComponent<Agent_BipedBody>() : null;
             }
 
+            _source = gameObject.AddComponent<AudioSource>();
+            _source.playOnAwake = false;
+            _source.spatialBlend = 0f;
             if (Application.platform != RuntimePlatform.WebGLPlayer)
             {
-                _source = gameObject.AddComponent<AudioSource>();
-                _source.playOnAwake = false;
                 _source.loop = true;
-                _source.spatialBlend = 0f;
                 // Silent 1-second carrier clip keeps OnAudioFilterRead ticking cleanly.
                 _source.clip = AudioClip.Create("GranularCarrier", (int)_sampleRate, 2, (int)_sampleRate, false);
                 _source.Play();
@@ -99,6 +117,58 @@ namespace PoSumo
             SampleBodySlip(_bodyB, ref drive, ref pan);
             _drive01 = Mathf.MoveTowards(_drive01, drive, Time.deltaTime * 8f);
             _drivePan = Mathf.Lerp(_drivePan, pan, Time.deltaTime * 10f);
+
+            // WebGL parity: OnAudioFilterRead is bypassed in WebGLPlayer, so schedule multi-velocity
+            // Hann-windowed grain bank bursts directly from the pre-baked cache.
+            if (Application.platform == RuntimePlatform.WebGLPlayer && _source != null && _drive01 > 0.08f && Time.unscaledTime >= _nextWebGlGrainAt)
+            {
+                int bucket = _drive01 > 0.65f ? 2 : (_drive01 > 0.35f ? 1 : 0);
+                AudioClip clip = GetGrainBankClip(SurfaceKind.ClayGrit, bucket);
+                if (clip != null)
+                {
+                    _source.panStereo = _drivePan;
+                    _source.PlayOneShot(clip, Systems_AudioMix.SfxLevel * SidechainDuckGain * maxGranularVolume * _drive01);
+                }
+                _nextWebGlGrainAt = Time.unscaledTime + Mathf.Lerp(0.11f, 0.045f, _drive01);
+            }
+        }
+
+        private AudioClip GetGrainBankClip(SurfaceKind kind, int velocityBucket)
+        {
+            int key = ((int)kind << 4) | Mathf.Clamp(velocityBucket, 0, 2);
+            if (GrainBank.TryGetValue(key, out AudioClip cached) && cached != null) return cached;
+            float vel = velocityBucket == 0 ? 0.30f : (velocityBucket == 1 ? 0.62f : 0.95f);
+            float[] data = SynthesizeGrainBankClip(kind, vel, 22050);
+            AudioClip clip = AudioClip.Create($"Grain_{kind}_{velocityBucket}", data.Length, 1, 22050, false);
+            clip.SetData(data, 0);
+            GrainBank[key] = clip;
+            return clip;
+        }
+
+        /// Pure multi-velocity Hann-windowed granular foley synthesizer for WebGL parity.
+        public static float[] SynthesizeGrainBankClip(SurfaceKind kind, float velocity01, int sampleRate = 22050)
+        {
+            float v = Mathf.Clamp01(velocity01);
+            int count = Mathf.RoundToInt(0.10f * sampleRate);
+            var buf = new float[count];
+            uint seed = 0xBEEFu ^ ((uint)kind * 3571u) ^ (uint)(v * 100f);
+            float baseFreq = kind == SurfaceKind.ClayGrit ? 620f
+                           : kind == SurfaceKind.TawaraStraw ? 1150f
+                           : kind == SurfaceKind.MawashiSilk ? 2100f
+                           : 1620f;
+            float decay = kind == SurfaceKind.WoodClap ? 38f : 18f;
+
+            for (int i = 0; i < count; i++)
+            {
+                float u = i / (float)count;
+                seed = seed * 1664525u + 1013904223u;
+                float noise = ((seed >> 16) / 32767.5f) - 1f;
+                float win = 0.5f * (1f - Mathf.Cos(2f * Mathf.PI * u)) * Mathf.Exp(-decay * u * 0.25f);
+                float tone = Mathf.Sin(2f * Mathf.PI * baseFreq * (1f + 0.35f * v) * (i / (float)sampleRate));
+                float mix = kind == SurfaceKind.WoodClap ? (tone * 0.75f + noise * 0.25f) : (noise * 0.65f + tone * 0.35f);
+                buf[i] = ApplySoftKneeLimiter(mix * win * (0.45f + 0.55f * v), 0.85f);
+            }
+            return buf;
         }
 
         private void SampleBodySlip(Agent_BipedBody body, ref float bestDrive, ref float bestPan)

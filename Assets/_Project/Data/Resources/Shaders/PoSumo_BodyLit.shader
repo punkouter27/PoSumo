@@ -79,6 +79,8 @@ Shader "PoSumo/BodyLit"
         [Header(Exertion)]
         _FlushColor("Flush Colour", Color) = (0.92, 0.34, 0.28, 1)
         _Exertion("Exertion Flush", Range(0, 1)) = 0
+        _MuscleStrain("Muscle Strain Relief", Range(0, 1)) = 0
+        _BloodStain("Blood Soak", Range(0, 1)) = 0
 
         // Legacy properties, kept so materials can fall back to the sprite shader.
         [HideInInspector] _Color("Tint", Color) = (1,1,1,1)
@@ -151,6 +153,8 @@ Shader "PoSumo/BodyLit"
                 half _DetailScale;
                 half _NormalProc;
                 half _Exertion;
+                half _MuscleStrain;
+                half _BloodStain;
             CBUFFER_END
 
             // Cheap hash for grit and sweat sparkle. Deterministic per texel, so
@@ -158,6 +162,19 @@ Shader "PoSumo/BodyLit"
             half Hash21(half2 p)
             {
                 return frac(sin(dot(p, half2(41.7h, 289.3h))) * 43758.5453h);
+            }
+
+            // Smooth bilinear value noise for organic blood soak/smears (no grid blocks).
+            half BodyNoise(half2 p)
+            {
+                half2 i = floor(p);
+                half2 f = frac(p);
+                f = f * f * (3.0h - 2.0h * f);
+                half a = Hash21(i);
+                half b = Hash21(i + half2(1.0h, 0.0h));
+                half c = Hash21(i + half2(0.0h, 1.0h));
+                half d = Hash21(i + half2(1.0h, 1.0h));
+                return lerp(lerp(a, b, f.x), lerp(c, d, f.x), f.y);
             }
 
             // A rounded-box ("stadium") normal in sprite tangent space, derived from
@@ -268,12 +285,26 @@ Shader "PoSumo/BodyLit"
                 // A limb has two or three bellies, so the useful range is ~1-2.
                 half band = 1.0h - abs(sin(input.uv.y * _DetailScale * 6.2831h));
                 half facingDetail = 1.0h - saturate(abs(normalTS.x));
-                half effectiveDetail = saturate(_Detail + _Exertion * 0.28h);
-                half muscle = (band - 0.5h) * facingDetail * facingDetail * effectiveDetail * 0.16h;
+                half effectiveDetail = saturate(_Detail + _Exertion * 0.28h + _MuscleStrain * 0.36h);
+                half muscle = (band - 0.5h) * facingDetail * facingDetail * effectiveDetail * (0.16h + _MuscleStrain * 0.10h);
                 main.rgb = saturate(main.rgb * (1.0h + muscle));
 
                 // Exertion blood flush on bare/clean centreline tissue under peak load.
                 main.rgb = lerp(main.rgb, main.rgb * _FlushColor.rgb * 1.18h, _Exertion * 0.22h * (1.0h - dirtMask));
+
+                // Subtle sweat-diluted blood soak/smears biased toward upper torso & limbs.
+                // Smooth multi-scale noise (no square grid blocks), restrained so team colors read.
+                half bloodMask = 0.0h;
+                if (_BloodStain > 0.005h)
+                {
+                    half nBlotch = BodyNoise(input.uv * 6.5h + 1.3h);
+                    half nStreak = BodyNoise(half2(input.uv.x * 11.0h + 2.7h, input.uv.y * 3.2h));
+                    half soakBias = saturate(input.uv.y * 1.15h + 0.15h);
+                    half pattern = smoothstep(0.36h, 0.82h, lerp(nBlotch, nStreak, 0.45h));
+                    bloodMask = saturate(pattern * soakBias * _BloodStain * 1.35h);
+                    half3 bloodTint = half3(0.34h, 0.016h, 0.018h);
+                    main.rgb = lerp(main.rgb, bloodTint * (0.78h + 0.38h * main.rgb), bloodMask * 0.72h);
+                }
 
                 // Wetness darkens and deepens the albedo the way wet skin does.
                 // The specular half of the effect is added after lighting, below.
@@ -332,8 +363,8 @@ Shader "PoSumo/BodyLit"
 
                 // Wet specular: a tighter, brighter band than sweat's. Sweat is
                 // beads; this is a sheet of water, so it is narrower and it does
-                // not sparkle.
-                half wetSpec = pow(saturate(normalTS.z), 34.0h) * _Wet;
+                // not sparkle. Subtle extra sheen where bloody sweat coats the skin.
+                half wetSpec = pow(saturate(normalTS.z), 34.0h) * saturate(_Wet + bloodMask * 0.45h);
                 lit.rgb += _SweatColor.rgb * wetSpec * 0.6h * main.a * (0.3h + 0.7h * headroom);
 
                 // Hit flash: a whole-part pulse biased toward the edge, so it reads
@@ -396,6 +427,8 @@ Shader "PoSumo/BodyLit"
                 half _DetailScale;
                 half _NormalProc;
                 half _Exertion;
+                half _MuscleStrain;
+                half _BloodStain;
             CBUFFER_END
 
             Varyings NormalsRenderingVertex(Attributes input)
@@ -466,6 +499,8 @@ Shader "PoSumo/BodyLit"
                 half _DetailScale;
                 half _NormalProc;
                 half _Exertion;
+                half _MuscleStrain;
+                half _BloodStain;
             CBUFFER_END
 
             Varyings UnlitVertex(Attributes input)

@@ -64,6 +64,50 @@ namespace PoSumo.EditorTools
             return report.ToString();
         }
 
+        /// Audits visible interactive buttons for minimum touch-target size (>= 36pt).
+        public static string RunTouchTargetAudit(float minPoints = 36f)
+        {
+            UIDocument[] docs = Object.FindObjectsByType<UIDocument>();
+            var report = new StringBuilder();
+            int small = 0;
+            for (int d = 0; d < docs.Length; d++)
+            {
+                if (docs[d] == null || docs[d].rootVisualElement == null) continue;
+                WalkTouchTargets(docs[d].rootVisualElement, minPoints, report, ref small);
+            }
+            report.Insert(0, $"touchTargetViolations={small} minPoints={minPoints:0}\n");
+            return report.ToString();
+        }
+
+        /// Combined overflow + corner + touch-target audit tagged with viewport dimensions.
+        public static string RunFullDualCheck(int width, int height)
+        {
+            var sb = new StringBuilder();
+            sb.Append("VIEWPORT=").Append(width).Append('x').Append(height).Append('\n');
+            sb.Append(Run());
+            sb.Append(RunTouchTargetAudit());
+            return sb.ToString();
+        }
+
+        private static void WalkTouchTargets(VisualElement el, float minPoints, StringBuilder report, ref int small)
+        {
+            if (el == null || el.resolvedStyle.display == DisplayStyle.None) return;
+            if (el is Button btn && btn.enabledInHierarchy)
+            {
+                Rect b = btn.worldBound;
+                if (b.width > 1f && b.height > 1f && (b.width < minPoints - 1f || b.height < minPoints - 1f))
+                {
+                    small++;
+                    report.Append("  SMALL-TOUCH ").Append(btn.name).Append(" (").Append(btn.text).Append(") ")
+                          .Append(b.width.ToString("F0")).Append('x').Append(b.height.ToString("F0")).Append('\n');
+                }
+            }
+            for (int i = 0; i < el.childCount; i++)
+            {
+                WalkTouchTargets(el[i], minPoints, report, ref small);
+            }
+        }
+
         // ---- The five fixed corners -----------------------------------------
 
         private static int Corners(UIDocument doc, StringBuilder report)

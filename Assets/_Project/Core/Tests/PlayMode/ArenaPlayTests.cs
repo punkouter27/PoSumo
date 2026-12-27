@@ -183,31 +183,5 @@ namespace PoSumo.Tests
                 Assert.IsTrue(Systems_InferenceLog.Logged(brain), brain + ".onnx logged '" + Systems_InferenceLog.MARKER + "'");
             }
         }
-
-        [UnityTest]
-        public IEnumerator BenchmarkTimesTheLiveArenaAndHandsTheClockBack()
-        {
-            yield return WaitForFighters(60f);
-            var host = new GameObject("BenchmarkUnderTest");
-            Systems_SimBenchmark benchmark = host.AddComponent<Systems_SimBenchmark>();
-            yield return null;
-            float scaleBefore = Time.timeScale;
-            float maxDeltaBefore = Time.maximumDeltaTime;
-            Assert.IsTrue(benchmark.Begin(), benchmark.Result);
-            float deadline = Time.realtimeSinceStartup + 30f;
-            while (benchmark.IsRunning && Time.realtimeSinceStartup < deadline)
-            {
-                yield return null;
-            }
-            Debug.Log("[BENCH] " + benchmark.Result);
-            Assert.IsFalse(benchmark.IsRunning, "the benchmark is bounded");
-            Assert.Greater(benchmark.TicksPerSecond, 50f, "faster than real time (50 ticks/s)");
-            Assert.Greater(benchmark.EnvStepsPerSecond, 0f, "ML-Agents environment steps were counted");
-            StringAssert.Contains("not a training run", benchmark.Result);
-            StringAssert.Contains(Systems_SimBenchmark.Hardware(), benchmark.Result, "the label names the CPU and GPU");
-            Assert.AreEqual(maxDeltaBefore, Time.maximumDeltaTime, 1e-6f, "maximumDeltaTime restored");
-            Assert.That(Time.timeScale, Is.LessThanOrEqualTo(Mathf.Max(1f, scaleBefore)), "time scale handed back");
-            Object.Destroy(host);
-        }
     }
 }

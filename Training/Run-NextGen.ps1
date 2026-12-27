@@ -15,6 +15,8 @@
 param(
     [string[]]$Fighters = @('Matt', 'Grandma', 'Nick', 'Kim', 'Porto', 'Josh', 'Sokol', 'Dupee'),
     [switch]$IncludeExploiters,
+    [switch]$IncludeSpecialists,
+    [switch]$EnableWatchdog,
     [ValidateRange(1, 240)][int]$Minutes = 25,
     [ValidateRange(1, 4)][int]$Concurrent = 2,
     [ValidateRange(1, 4)][int]$NumEnvs = 2,
@@ -70,6 +72,25 @@ if ($IncludeExploiters) {
                 fighterArg = $e.fighterArg
                 config = $cfg
                 runId = "$($e.name.ToLowerInvariant())_nextgen01"
+                isExploiter = $true
+            }
+        }
+    }
+}
+if ($IncludeSpecialists) {
+    $specialists = @(
+        @{ name = 'SpecialistTachiai'; file = 'Specialist_Tachiai.yaml'; fighterArg = 'Matt' },
+        @{ name = 'SpecialistEdgeDefense'; file = 'Specialist_EdgeDefense.yaml'; fighterArg = 'Kim' },
+        @{ name = 'SpecialistRecovery'; file = 'Specialist_Recovery.yaml'; fighterArg = 'Grandma' }
+    )
+    foreach ($s in $specialists) {
+        $cfg = "Training/configs/nextgen/$($s.file)"
+        if (Test-Path $cfg) {
+            $targets += [pscustomobject]@{
+                name = $s.name
+                fighterArg = $s.fighterArg
+                config = $cfg
+                runId = "$($s.name.ToLowerInvariant())_nextgen01"
                 isExploiter = $true
             }
         }
@@ -241,3 +262,9 @@ for ($wave = 0; $wave -lt $waves; $wave++) {
 }
 
 Write-Host "[NextGen] All waves complete. Status saved to $statusFile"
+if ($EnableWatchdog) {
+    $watchdogArgs = @('scripts/training_watchdog.py', '--results-dir', 'Training/results', '--suggest-pbt')
+    foreach ($run in $status.runs) { $watchdogArgs += @('--run', $run.runId) }
+    Write-Host "[NextGen] Running PBT Watchdog..."
+    & $venvPython @watchdogArgs
+}

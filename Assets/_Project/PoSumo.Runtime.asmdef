@@ -13,10 +13,6 @@
         "Unity.Collections",
         "Unity.Mathematics",
         "Unity.Cinemachine",
-        "Unity.VisualEffectGraph.Runtime",
-        "Unity.2D.Animation.Runtime",
-        "Unity.2D.IK.Runtime",
-        "Unity.Splines",
         "Unity.Addressables",
         "Unity.ResourceManager"
     ],

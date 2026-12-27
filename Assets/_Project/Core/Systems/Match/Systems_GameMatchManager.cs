@@ -162,6 +162,11 @@ namespace PoSumo
         private bool enableBiometrics = false;
         private bool enableActionLog = true;
         private Systems_GameTuning.RenderQualityTier renderQuality = Systems_GameTuning.RenderQualityTier.Auto;
+        public Systems_GameTuning.RenderQualityTier RenderQuality
+        {
+            get => renderQuality;
+            set => renderQuality = value;
+        }
         private bool enablePostFx = true;
         private bool enableLanterns = true;
         private bool enableHitSmear = true;
@@ -371,6 +376,7 @@ namespace PoSumo
         /// (crowd, faces, voices) want this, because they should be live for the
         /// build-up too.
         public bool RoundActive => _phase == Phase.Fighting;
+        public bool MatchOver => _phase == Phase.MatchOver;
 
         /// True only once the countdown has released the fighters and they are
         /// actually wrestling.
@@ -412,6 +418,18 @@ namespace PoSumo
         public enum AppMode { Watch, Play, Testbed }
         public static AppMode Mode { get; private set; } = AppMode.Watch;
         public static int ActiveSeed { get; private set; } = 42;
+        public float StalemateSeconds { get; private set; }
+        public bool IsStalled => StalemateSeconds >= 5f;
+        public float OscillationRate { get; private set; }
+
+        private Vector2 _stallAnchorA, _stallAnchorB;
+        private float _stallSampleTimer;
+        private float _nextClinchBreakAt;
+        private float _prevAngVelA, _prevAngVelB;
+        private int _oscFlips;
+        private float _oscClock;
+        private Label _resultSeedLabel;
+
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetMatchStatics()
         {
@@ -419,6 +437,53 @@ namespace PoSumo
             ActiveSeed = 42;
         }
         public static AppMode CycleAppMode() => Mode = (AppMode)(((int)Mode + 1) % 3);
+
+        /// Parses `?seed=<N>` or `&seed=<N>` from a WebGL URL for reproducible match links.
+        public static bool ParseSeedFromUrl(string url, out int seed)
+        {
+            seed = 42;
+            if (string.IsNullOrEmpty(url)) return false;
+            int q = url.IndexOf('?');
+            if (q < 0 || q + 1 >= url.Length) return false;
+            string[] pairs = url.Substring(q + 1).Split('&');
+            for (int i = 0; i < pairs.Length; i++)
+            {
+                string pair = pairs[i];
+                int eq = pair.IndexOf('=');
+                if (eq <= 0) continue;
+                string key = pair.Substring(0, eq).Trim().ToLowerInvariant();
+                if (key == "seed")
+                {
+                    string val = pair.Substring(eq + 1).Split('#')[0].Trim();
+                    return int.TryParse(val, out seed);
+                }
+            }
+            return false;
+        }
+
+        /// Deterministic per-round seed derived from the match seed and round index.
+        public static int ComputeRoundSeed(int matchSeed, int roundNumber)
+        {
+            unchecked
+            {
+                return matchSeed * 73856093 ^ (Mathf.Max(1, roundNumber) * 19349663);
+            }
+        }
+
+        /// Pure stalemate fatigue escalation helper (used by runtime & EditMode tests).
+        public static float EvaluateStallFatigueMultiplier(float elapsedSeconds, float stalledSeconds, float baseBoost)
+        {
+            float mult = 1f;
+            if (baseBoost > 0f && elapsedSeconds > 12f)
+            {
+                mult += baseBoost * Mathf.Clamp01((elapsedSeconds - 12f) / 10f);
+            }
+            if (stalledSeconds > 5f)
+            {
+                mult += Mathf.Clamp01((stalledSeconds - 5f) / 10f) * 1.15f;
+            }
+            return Mathf.Clamp(mult, 1f, 2.4f);
+        }
 
         /// Fired when a round is decided: (roundWinner, roundLoser) — both null on a draw.
         public event System.Action<Agent_Biped, Agent_Biped> RoundEnded;
@@ -454,12 +519,16 @@ namespace PoSumo
 
         private void Start()
         {
+            if (ParseSeedFromUrl(Application.absoluteURL, out int urlSeed))
+                ActiveSeed = urlSeed;
+            if (Systems_MatchMode.QuickSeedOverride.HasValue)
+                ActiveSeed = Systems_MatchMode.QuickSeedOverride.Value;
             if (int.TryParse(System.Environment.GetEnvironmentVariable("POSUMO_SEED"), out int envSeed))
                 ActiveSeed = envSeed;
             var args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i + 1 < args.Length; i++)
                 if (args[i] == "-seed" && int.TryParse(args[i + 1], out int cliSeed)) ActiveSeed = cliSeed;
-            Random.InitState(ActiveSeed);
+            Random.InitState(ComputeRoundSeed(ActiveSeed, RoundNumber));
             if (tuning != null)
             {
                 // Bracket matches are shorter than exhibitions. Decided HERE
@@ -546,7 +615,7 @@ namespace PoSumo
                 enableProceduralVenue = tuning.enableProceduralVenue;
                 // Pure-logic config, not a companion: the storylines class has no
                 // lifecycle, so the switch is delivered to the type itself.
-                Systems_Storylines.Enabled = tuning.enableStorylines;
+                // Storylines module removed during cleanup.
             }
 
             // HUD DENSITY (MINIMAL / BROADCAST / FULL), the player's own setting.
@@ -1266,6 +1335,11 @@ namespace PoSumo
             _resultElo.style.display = DisplayStyle.None;
             _resultCard.Add(_resultElo);
 
+            _resultSeedLabel = Systems_UiKit.Caption("", Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true);
+            _resultSeedLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
+            _resultSeedLabel.style.marginTop = Systems_UiKit.SPACE_1;
+            _resultCard.Add(_resultSeedLabel.NoPick());
+
             // Rank badge (idea #8): the banzuke promotion moment, folded into the
             // one card the player is already dismissing — one surface, one
             // CONTINUE, instead of a result card followed by a ceremony modal.
@@ -1393,12 +1467,14 @@ namespace PoSumo
         private void ContinueToBracket()
         {
             Systems_TimeScaleArbiter.ClearAll();
+            Systems_MatchMode.ClearQuickMatch();
             UnityEngine.SceneManagement.SceneManager.LoadScene("SCN_TOURNAMENT");
         }
 
         private void QuitToBracket()
         {
             Systems_TimeScaleArbiter.ClearAll();
+            Systems_MatchMode.ClearQuickMatch();
             // Abandoning a bracket match leaves the tournament stopped rather than
             // half-played, so the bracket screen offers a clean restart instead of
             // auto-launching the match that was just walked out of.
@@ -1860,11 +1936,14 @@ namespace PoSumo
 
             _elapsed += Time.fixedDeltaTime;
 
-            // Stalemate exhaustion: when the shrinking ring is off and a bout drags past
-            // 12 s, gently raise fatigue accumulation so deadlocks resolve physically.
-            float fatigueMult = (shrinkStartSeconds <= 0f && stalemateFatigueBoost > 0f && _elapsed > 12f)
-                ? 1f + stalemateFatigueBoost * Mathf.Clamp01((_elapsed - 12f) / 10f)
-                : 1f;
+            // Live anti-stalemate & oscillation watchdog (#11): detects deadlocked
+            // clinches or stuck stances and escalates fatigue + applies a fair
+            // symmetric clinch-break pulse if deadlocked > 12 s.
+            TickStalemateWatchdog();
+            float fatigueMult = EvaluateStallFatigueMultiplier(
+                shrinkStartSeconds <= 0f ? _elapsed : 0f,
+                StalemateSeconds,
+                stalemateFatigueBoost);
             if (_bodyA != null) _bodyA.fatigueRateMultiplier = fatigueMult;
             if (_bodyB != null) _bodyB.fatigueRateMultiplier = fatigueMult;
 
@@ -1961,11 +2040,10 @@ namespace PoSumo
         {
             FreezeFighter(wrestlerA);
             FreezeFighter(wrestlerB);
-            // The one announcement of a rank change (idea #8): consume the pending
-            // promotion/demotion HERE, inside the card the player is already
-            // reading, so the bracket's ceremony and news line do not fire a
-            // second time for the same rung. When nothing is pending this just
-            // hides the badge for the next match.
+            if (_resultSeedLabel != null)
+            {
+                _resultSeedLabel.text = $"{Systems_MatchMode.ActiveModeLabel}  ·  SEED #{ActiveSeed}";
+            }
             FillRankBadge();
             // Applied here rather than at build time: the reporter is spawned by
             // Systems_MatchRoster and its Start is not ordered against this
@@ -2121,9 +2199,61 @@ namespace PoSumo
             wrestlerA.EndEpisode();
             wrestlerB.EndEpisode();
             HoldUpright();
+            StalemateSeconds = 0f;
+            OscillationRate = 0f;
+            _stallSampleTimer = 0f;
+            _nextClinchBreakAt = 0f;
+            Random.InitState(ComputeRoundSeed(ActiveSeed, RoundNumber));
             _gibbedA = _gibbedB = false;
             _phase = Phase.Grace;
             _phaseLeft = graceSeconds;
+        }
+
+        private void TickStalemateWatchdog()
+        {
+            if (_bodyA == null || _bodyB == null || _bodyA.Torso == null || _bodyB.Torso == null) return;
+            float dt = Time.fixedDeltaTime;
+
+            // Track high-frequency torso angular-velocity sign reversals (oscillation buzz).
+            float angA = _bodyA.Torso.angularVelocity;
+            float angB = _bodyB.Torso.angularVelocity;
+            if (Mathf.Abs(angA) > 40f && Mathf.Abs(_prevAngVelA) > 40f && Mathf.Sign(angA) != Mathf.Sign(_prevAngVelA)) _oscFlips++;
+            if (Mathf.Abs(angB) > 40f && Mathf.Abs(_prevAngVelB) > 40f && Mathf.Sign(angB) != Mathf.Sign(_prevAngVelB)) _oscFlips++;
+            _prevAngVelA = angA;
+            _prevAngVelB = angB;
+            _oscClock += dt;
+            if (_oscClock >= 1.0f)
+            {
+                OscillationRate = _oscFlips / _oscClock;
+                _oscFlips = 0;
+                _oscClock = 0f;
+            }
+
+            _stallSampleTimer += dt;
+            if (_stallSampleTimer < 0.5f) return;
+            float movedA = Vector2.Distance(_bodyA.Torso.position, _stallAnchorA);
+            float movedB = Vector2.Distance(_bodyB.Torso.position, _stallAnchorB);
+            _stallAnchorA = _bodyA.Torso.position;
+            _stallAnchorB = _bodyB.Torso.position;
+            _stallSampleTimer = 0f;
+
+            if (_elapsed > 3.0f && movedA < 0.10f && movedB < 0.10f)
+            {
+                StalemateSeconds += 0.5f;
+                if (StalemateSeconds >= 12f && Time.time >= _nextClinchBreakAt)
+                {
+                    _nextClinchBreakAt = Time.time + 3.0f;
+                    Vector2 sep = _bodyB.Torso.position - _bodyA.Torso.position;
+                    float dirX = Mathf.Abs(sep.x) > 0.01f ? Mathf.Sign(sep.x) : 1f;
+                    _bodyA.Torso.linearVelocity += new Vector2(-dirX * 0.45f, 0.1f);
+                    _bodyB.Torso.linearVelocity += new Vector2(dirX * 0.45f, 0.1f);
+                    Systems_Log.Info($"[WATCHDOG] stalemate clinch-break at {StalemateSeconds:0.0}s");
+                }
+            }
+            else
+            {
+                StalemateSeconds = Mathf.Max(0f, StalemateSeconds - 0.75f);
+            }
         }
     }
 }

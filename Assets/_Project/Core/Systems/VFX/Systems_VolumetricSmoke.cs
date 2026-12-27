@@ -14,7 +14,10 @@ namespace PoSumo
 
         private Material _mat;
         private Systems_CrowdMomentum _crowd;
+        private Systems_TensionEngine _tension;
         private Systems_GameMatchManager _manager;
+        private Transform _smokeQuad;
+        private Vector3 _baseSmokePos;
 
         private void Start()
         {
@@ -28,6 +31,7 @@ namespace PoSumo
 
             _manager = FindAnyObjectByType<Systems_GameMatchManager>();
             _crowd = FindAnyObjectByType<Systems_CrowdMomentum>();
+            _tension = FindAnyObjectByType<Systems_TensionEngine>();
             Vector3 home = _manager != null ? _manager.transform.position : Vector3.zero;
 
             var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
@@ -35,8 +39,10 @@ namespace PoSumo
             Collider col = go.GetComponent<Collider>();
             if (col != null) Destroy(col);
             go.transform.SetParent(transform, false);
-            go.transform.position = home + new Vector3(0f, 2.85f, 0f);
+            _baseSmokePos = home + new Vector3(0f, 2.85f, 0f);
+            go.transform.position = _baseSmokePos;
             go.transform.localScale = new Vector3(11.5f, 5.8f, 1f);
+            _smokeQuad = go.transform;
 
             _mat = new Material(sh);
             _mat.SetFloat(DensityId, baseDensity);
@@ -49,8 +55,13 @@ namespace PoSumo
         {
             if (_mat == null) return;
             float hype = _crowd != null ? _crowd.Support01 : 0f;
+            float tension = _tension != null ? _tension.Tension01 : 0f;
             float tierScale = Application.isMobilePlatform ? 0.72f : 1.0f;
-            _mat.SetFloat(DensityId, Mathf.Clamp01((baseDensity + hype * crowdBoost) * tierScale));
+            _mat.SetFloat(DensityId, Mathf.Clamp01((baseDensity + hype * crowdBoost + tension * 0.14f) * tierScale));
+            if (_smokeQuad != null)
+            {
+                _smokeQuad.position = _baseSmokePos + new Vector3(Mathf.Sin(Time.time * 0.19f) * 0.35f, 0f, 0f);
+            }
         }
 
         private void OnDestroy()

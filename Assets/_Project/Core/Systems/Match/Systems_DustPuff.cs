@@ -263,13 +263,20 @@ namespace PoSumo
             float cone = Mathf.Max(0.18f, 0.7f / speed);
             for (int countIndex = 0; countIndex < count; countIndex++)
             {
-                var emitParams = MakeParams(position, 0.05f);
-                // Cone around the impact direction, biased upward so it arcs.
-                float spread = Random.Range(-cone, cone);
+                var emitParams = MakeParams(position, 0.045f);
+                // Bimodal spray: ~45% fast fine translucent micro-mist, ~55% heavier
+                // dark glossy arterial-to-venous droplets.
+                bool mist = Random.value < 0.45f;
+                float spread = Random.Range(-cone * (mist ? 1.35f : 0.95f), cone * (mist ? 1.35f : 0.95f));
                 Vector2 dir = new Vector2(
                     unit.x + spread * unit.y,
                     unit.y - spread * unit.x + 0.5f).normalized;
-                emitParams.velocity = dir * Random.Range(1.5f, 4.5f) * speed;
+                float baseSpeed = mist ? Random.Range(2.1f, 5.2f) : Random.Range(1.4f, 4.1f);
+                emitParams.velocity = dir * baseSpeed * speed;
+                emitParams.startSize = mist ? Random.Range(0.007f, 0.014f) : Random.Range(0.016f, 0.030f);
+                emitParams.startColor = mist
+                    ? Color.Lerp(new Color(0.76f, 0.038f, 0.032f, 0.78f), new Color(0.52f, 0.018f, 0.020f, 0.66f), Random.value)
+                    : Color.Lerp(new Color(0.58f, 0.016f, 0.018f, 0.96f), new Color(0.28f, 0.007f, 0.010f, 0.98f), Random.value);
                 emitParams.applyShapeToPosition = true;
                 instance._blood.Emit(emitParams, 1);
             }
@@ -568,13 +575,13 @@ namespace PoSumo
             main.playOnAwake = false;
             main.loop = false;
             main.duration = 1f;
-            main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.3f);
-            main.startSize = new ParticleSystem.MinMaxCurve(0.008f, 0.02f);
+            main.startLifetime = new ParticleSystem.MinMaxCurve(0.12f, 0.28f);
+            main.startSize = new ParticleSystem.MinMaxCurve(0.005f, 0.014f);
             main.startSpeed = new ParticleSystem.MinMaxCurve(0.5f, 1.7f);
             main.gravityModifier = 2.4f;
             main.startColor = new ParticleSystem.MinMaxGradient(
-                new Color(0.6f, 0.04f, 0.04f, 1f),
-                new Color(0.36f, 0.01f, 0.02f, 1f));
+                new Color(0.45f, 0.018f, 0.020f, 0.95f),
+                new Color(0.20f, 0.006f, 0.009f, 0.90f));
 
             ParticleSystem.EmissionModule emission = splash.emission;
             emission.enabled = true;

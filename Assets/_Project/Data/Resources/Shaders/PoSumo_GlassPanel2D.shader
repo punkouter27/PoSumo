@@ -1,5 +1,6 @@
-// Physically Plausible Frosted Glass & Edge-Refraction Panel Shader (Polish item #11).
-// Budget: 1 pass, 5-tap bounded Kawase blur + Schlick Fresnel rim sheen (<= 42 ALU instructions).
+// Physically Plausible Frosted Glass & Edge-Refraction Panel Shader (Polish item #11 + #4).
+// Supports optional live _CameraOpaqueTexture backdrop sampling + chromatic edge dispersion.
+// Budget: 1 pass, bounded 5-tap Kawase blur + Schlick Fresnel rim sheen.
 // Safe for WebGL2, Android, and Desktop URP 2D.
 Shader "PoSumo/GlassPanel2D"
 {
@@ -11,6 +12,8 @@ Shader "PoSumo/GlassPanel2D"
         _BlurRadius ("Kawase Radius (px)", Range(0, 4)) = 1.6
         _Refraction ("Edge Refraction", Range(0, 0.03)) = 0.008
         _CornerRadius ("Rounded Corner", Range(0, 0.25)) = 0.06
+        _UseSceneBackdrop ("Sample Live Scene Backdrop", Range(0, 1)) = 0
+        _ChromaticSplit ("Chromatic Edge Split", Range(0, 0.015)) = 0.004
     }
     SubShader
     {
@@ -31,6 +34,8 @@ Shader "PoSumo/GlassPanel2D"
 
             TEXTURE2D(_MainTex);
             SAMPLER(sampler_MainTex);
+            TEXTURE2D(_CameraOpaqueTexture);
+            SAMPLER(sampler_CameraOpaqueTexture);
             float4 _MainTex_TexelSize;
 
             CBUFFER_START(UnityPerMaterial)
@@ -39,17 +44,36 @@ Shader "PoSumo/GlassPanel2D"
                 half _BlurRadius;
                 half _Refraction;
                 half _CornerRadius;
+                half _UseSceneBackdrop;
+                half _ChromaticSplit;
             CBUFFER_END
 
             struct Attributes { float4 pos : POSITION; float2 uv : TEXCOORD0; };
-            struct Varyings { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; };
+            struct Varyings { float4 pos : SV_POSITION; float2 uv : TEXCOORD0; float4 screenPos : TEXCOORD1; };
 
             Varyings vert(Attributes i)
             {
                 Varyings o;
                 o.pos = TransformObjectToHClip(i.pos.xyz);
                 o.uv = i.uv;
+                o.screenPos = ComputeScreenPos(o.pos);
                 return o;
+            }
+
+            half3 SampleGlassBackdrop(half2 uv, half2 screenUv, half2 stepUv)
+            {
+                half3 local = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv).rgb * 0.40h;
+                local += SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + half2( stepUv.x,  stepUv.y)).rgb * 0.15h;
+                local += SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + half2(-stepUv.x,  stepUv.y)).rgb * 0.15h;
+                local += SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + half2( stepUv.x, -stepUv.y)).rgb * 0.15h;
+                local += SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, uv + half2(-stepUv.x, -stepUv.y)).rgb * 0.15h;
+
+                half2 split = half2(_ChromaticSplit, 0.0h);
+                half3 live = half3(
+                    SAMPLE_TEXTURE2D(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, saturate(screenUv + split)).r,
+                    SAMPLE_TEXTURE2D(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, saturate(screenUv)).g,
+                    SAMPLE_TEXTURE2D(_CameraOpaqueTexture, sampler_CameraOpaqueTexture, saturate(screenUv - split)).b);
+                return lerp(local, live, _UseSceneBackdrop);
             }
 
             half4 frag(Varyings i) : SV_Target
@@ -60,18 +84,13 @@ Shader "PoSumo/GlassPanel2D"
                 half mask = 1.0h - smoothstep(-0.006h, 0.006h, sdf);
                 clip(mask - 0.01h);
 
-                // Edge normal perturbation + Schlick Fresnel rim (F0 = 0.04 for glass IOR ~1.5).
                 half edgeProx = saturate(1.0h - (-sdf) / 0.14h);
-                half2 refrUv = i.uv + normalize(centered + 1e-4h) * (_Refraction * edgeProx);
+                half2 offset = normalize(centered + 1e-4h) * (_Refraction * edgeProx);
+                half2 refrUv = i.uv + offset;
+                half2 screenUv = (i.screenPos.xy / max(i.screenPos.w, 1e-4h)) + offset * 0.5h;
                 half2 stepUv = _MainTex_TexelSize.xy * _BlurRadius;
 
-                // Bounded 5-tap Kawase kernel.
-                half3 c = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, refrUv).rgb * 0.40h;
-                c += SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, refrUv + half2( stepUv.x,  stepUv.y)).rgb * 0.15h;
-                c += SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, refrUv + half2(-stepUv.x,  stepUv.y)).rgb * 0.15h;
-                c += SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, refrUv + half2( stepUv.x, -stepUv.y)).rgb * 0.15h;
-                c += SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, refrUv + half2(-stepUv.x, -stepUv.y)).rgb * 0.15h;
-
+                half3 c = SampleGlassBackdrop(refrUv, screenUv, stepUv);
                 half fresnel = 0.04h + 0.96h * pow(edgeProx, 4.0h);
                 half3 glass = lerp(c, _Tint.rgb, _Tint.a) + _FresnelColor.rgb * (fresnel * _FresnelColor.a);
                 return half4(glass, mask * saturate(_Tint.a + fresnel * 0.25h));

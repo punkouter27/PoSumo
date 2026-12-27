@@ -32,8 +32,20 @@ namespace PoSumo
         private MeshRenderer _renderer;
         private Material _material;
         private bool _drivenBySkinnedBody;
+        private static readonly int MuscleStrainId = Shader.PropertyToID("_MuscleStrain");
 
         public float PeakDisplacement { get; private set; }
+        public float TorsoStrain01 { get; private set; }
+        public float LimbStrain01 { get; private set; }
+
+        /// Computes area-preserving 2D squash-stretch factors (sx * sy == 1) from strain [0..1].
+        public static Vector2 ComputeAreaPreservingScale(float strain01)
+        {
+            float s = Mathf.Clamp01(strain01);
+            float sx = 1f + s * 0.14f;
+            float sy = 1f / sx;
+            return new Vector2(sx, sy);
+        }
 
         private void OnEnable() => Sensor_Impact.AnyImpact += OnImpact;
 
@@ -167,14 +179,21 @@ namespace PoSumo
             }
 
             PeakDisplacement = peak;
+            TorsoStrain01 = Mathf.Clamp01(peak / 0.10f * 0.65f + meanLoad01 * 0.55f);
+            LimbStrain01 = Mathf.Clamp01(meanLoad01 * 0.85f);
+            if (body != null && body.BodyMaterial != null && body.BodyMaterial.HasProperty(MuscleStrainId))
+            {
+                body.BodyMaterial.SetFloat(MuscleStrainId, TorsoStrain01);
+            }
 
             if (_mesh == null || body == null || body.Torso == null) return;
 
             Vector2 center = body.Chest != null
                 ? Vector2.Lerp(body.Torso.position, body.Chest.position, 0.45f)
                 : body.Torso.position;
-            float rx = (0.22f * Mathf.Max(0.75f, body.widthScale)) + meanLoad01 * torqueBulgeScale;
-            float ry = 0.34f;
+            Vector2 squash = ComputeAreaPreservingScale(TorsoStrain01);
+            float rx = ((0.22f * Mathf.Max(0.75f, body.widthScale)) + meanLoad01 * torqueBulgeScale) * squash.x;
+            float ry = 0.34f * squash.y;
 
             Vector3 localCenter = transform.InverseTransformPoint(center);
             localCenter.z = -0.015f;

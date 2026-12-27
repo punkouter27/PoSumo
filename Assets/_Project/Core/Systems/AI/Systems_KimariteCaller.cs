@@ -107,6 +107,8 @@ namespace PoSumo
 
             _panel.Add(_call);
             _panel.Add(_gloss);
+            Systems_UiMotion.ConfigureGpuTransitions(_panel, 0.20f);
+            Systems_UiMotion.SetDrawerVisible(_panel, false, 0f, 12f);
             hud.AddCentre(_panel);
             hud.HideCentre(_panel);
         }
@@ -126,6 +128,7 @@ namespace PoSumo
             if (_hideAt > 0f && Time.time >= _hideAt)
             {
                 _hideAt = -1f;
+                if (_panel != null) Systems_UiMotion.SetDrawerVisible(_panel, false, 0f, 12f);
                 if (_hud != null && _panel != null) _hud.HideCentre(_panel);
             }
         }
@@ -193,7 +196,8 @@ namespace PoSumo
             if (_hud != null && _panel != null)
             {
                 _hud.ShowCentre(_panel);
-                _panel.FadeIn();
+                Systems_UiMotion.SetScalePop(_panel, 1.04f, 1f);
+                Systems_UiMotion.SetDrawerVisible(_panel, true, 0f, 12f);
             }
             _hideAt = Time.time + SHOW_SECONDS;
 

@@ -1088,8 +1088,11 @@ namespace PoSumo
 
         public override void OnActionReceived(ActionBuffers actions)
         {
+            long _tStart = System.Diagnostics.Stopwatch.GetTimestamp();
             Systems_InferenceClock.NoteActed();
             if (!_inferenceLogged) NoteInferenceRunning();
+            bool skip = Systems_InferenceBackend.ShouldSkipInference(actionsEnabled, _b != null && _b.IsLimp, actionScale);
+            Systems_InferenceBackend.RecordDecision(skip);
             if (!actionsEnabled)
             {
                 for (int actionIndex = 0; actionIndex < MotorCount; actionIndex++)
@@ -1099,6 +1102,8 @@ namespace PoSumo
                     _prevActions[actionIndex] = 0f;
                 }
                 _pendingImpact = 0f;
+                float _skipMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _tStart) * 1000f / System.Diagnostics.Stopwatch.Frequency;
+                Systems_InferenceBackend.RecordDecisionLatencyMs(_skipMs);
                 return;
             }
             var a = actions.ContinuousActions;
@@ -1262,6 +1267,8 @@ namespace PoSumo
             }
 
             _lastTorsoY = torsoY;
+            float _elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _tStart) * 1000f / System.Diagnostics.Stopwatch.Frequency;
+            Systems_InferenceBackend.RecordDecisionLatencyMs(_elapsedMs);
         }
 
         // ---- Per-episode training settings (2026-11-10) -------------------------

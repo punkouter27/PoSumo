@@ -73,14 +73,14 @@ namespace PoSumo
         {
             float n = seed * 17f + k * 5f;
             float rw = STREAMED_WOUND_RADIUS;
-            float lateral = (Hash11(n + 1f) - 0.5f) * 1.2f * rw;
+            float lateral = (Hash11(n + 1f) - 0.5f) * 1.15f * rw;
             return new Stream
             {
                 lateral = lateral,
-                start = Mathf.Sqrt(Mathf.Max(rw * rw - lateral * lateral, 0f)) * 0.55f,
-                maxLength = Mathf.Lerp(0.20f, 0.33f, Hash11(n + 2f)),
-                tau = Mathf.Lerp(0.9f, 2.6f, Hash11(n + 3f)),
-                width = rw * Mathf.Lerp(0.09f, 0.16f, Hash11(n + 4f)),
+                start = Mathf.Sqrt(Mathf.Max(rw * rw - lateral * lateral, 0f)) * 0.45f,
+                maxLength = Mathf.Lerp(0.22f, 0.35f, Hash11(n + 2f)),
+                tau = Mathf.Lerp(0.9f, 2.5f, Hash11(n + 3f)),
+                width = rw * Mathf.Lerp(0.068f, 0.118f, Hash11(n + 4f)),
             };
         }
 

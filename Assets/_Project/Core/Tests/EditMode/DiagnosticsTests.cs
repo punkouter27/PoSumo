@@ -100,18 +100,6 @@ namespace PoSumo.Tests
         }
 
         [Test]
-        public void BenchmarkNamesTheHardwareAndWhatItMeasured()
-        {
-            string hardware = Systems_SimBenchmark.Hardware();
-            StringAssert.Contains("CPU ", hardware);
-            StringAssert.Contains("GPU ", hardware);
-            string label = Systems_SimBenchmark.Describe(1000f, 50f, 33f, 2, 3f, hardware);
-            StringAssert.Contains(hardware, label);
-            StringAssert.Contains("Measured:", label);
-            StringAssert.Contains("not a training run", label);
-        }
-
-        [Test]
         public void InferenceLogPrintsOneLinePerBrain()
         {
             Systems_InferenceLog.Clear();

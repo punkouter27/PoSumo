@@ -343,29 +343,39 @@ namespace PoSumo
             // Body parts carry extreme non-uniform scale (a shin is 0.11 x 0.38), so
             // a uniform local scale would smear the decal into a streak. Divide the
             // wanted world size back out through the host's own scale to keep it round.
+            Vector3 lossy = anchor.lossyScale;
             float size = Mathf.Lerp(maxSize * 0.45f, maxSize, mark.strength);
             Material wound = mark.blood ? Systems_BloodDrips.WoundMaterial() : null;
             if (wound != null)
             {
-                // The wound is drawn small in its quad so the runs have room: the
-                // quad is the wound's diameter divided by its UV diameter. A plain
-                // spot fills its quad and is drawn a little tighter than the old
-                // soft blob, whose visible edge sat well inside its sprite.
-                float uvRadius = mark.streams > 0
+                // Anatomical wound sizing: natural 4-8 cm face lacerations (with
+                // fine meandering rivulets) and tight 5.5-11.5 cm spatter clusters
+                // instead of the old 16 cm opaque red stickers.
+                bool streamed = mark.streams > 0;
+                if (mark.partIndex < 0)
+                {
+                    size = streamed
+                        ? Mathf.Lerp(0.052f, 0.092f, mark.strength)
+                        : Mathf.Lerp(0.064f, 0.128f, mark.strength);
+                }
+                else
+                {
+                    float minExtent = Mathf.Min(Mathf.Abs(lossy.x), Mathf.Abs(lossy.y));
+                    if (minExtent < 1e-3f) minExtent = 0.12f;
+                    float baseSize = streamed
+                        ? Mathf.Lerp(0.044f, 0.084f, mark.strength)
+                        : Mathf.Lerp(0.058f, 0.115f, mark.strength);
+                    size = Mathf.Min(baseSize, minExtent * (streamed ? 1.05f : 0.90f));
+                }
+
+                float uvRadius = streamed
                     ? Systems_BloodDrips.STREAMED_WOUND_RADIUS
                     : Systems_BloodDrips.SPOT_WOUND_RADIUS;
-                if (mark.streams == 0) size *= 0.75f;
                 size /= 2f * uvRadius;
                 // NOT randomly rotated, unlike a bruise. A rotated child of a
-                // non-uniformly scaled part (a shin is 0.11 x 0.38) is SHEARED, and
-                // dividing the size by lossyScale only squares it up when the axes
-                // line up. On a small soft bruise the skew never showed; on a wound
-                // quad several times the wound's size it turned the stump on a
-                // pelvis into a 1.3 x 0.6 m smear of red shards. Variety comes from
-                // the seed, and the run direction from gravity, so nothing is lost.
+                // non-uniformly scaled part (a shin is 0.11 x 0.38) is SHEARED.
                 go.transform.localRotation = Quaternion.identity;
             }
-            Vector3 lossy = anchor.lossyScale;
             go.transform.localScale = new Vector3(
                 Mathf.Approximately(lossy.x, 0f) ? size : size / Mathf.Abs(lossy.x),
                 Mathf.Approximately(lossy.y, 0f) ? size : size / Mathf.Abs(lossy.y),
@@ -376,14 +386,14 @@ namespace PoSumo
             renderer.sharedMaterial = host.sharedMaterial;
             renderer.sortingOrder = host.sortingOrder + 1;
 
-            // Head decals are clipped to the face's own alpha silhouette. The
-            // face photo is a cut-out with transparent margins and its hitbox is
-            // wider than the drawing, so an unclipped blob landing near the edge
-            // rendered over empty space and read as blood floating beside the
-            // head. Clamping the position helped but could not fix it: the head
-            // is not a circle, and the clamp radius that keeps a blob inside the
-            // jaw also keeps it off the cheekbones.
+            // Clip decals strictly inside BOTH the face silhouette AND every limb /
+            // torso part silhouette so blood never hangs off an arm or jaw in mid-air.
             if (mark.partIndex < 0 && body.HeadMask != null)
+            {
+                renderer.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
+            }
+            else if (mark.partIndex >= 0 && body.ArtMasks != null
+                     && mark.partIndex < body.ArtMasks.Length && body.ArtMasks[mark.partIndex] != null)
             {
                 renderer.maskInteraction = SpriteMaskInteraction.VisibleInsideMask;
             }
@@ -394,13 +404,16 @@ namespace PoSumo
                 PaintWound(mark, renderer, wound, size);
                 return;
             }
+            // Subdermal hematoma tint: deep plum-burgundy -> dark bruised violet
+            // (replaces flat near-black charcoal dot).
+            Color bruiseColor = Color.Lerp(
+                new Color(0.28f, 0.045f, 0.085f, 1f),
+                new Color(0.11f, 0.025f, 0.065f, 1f),
+                mark.strength);
+            bruiseColor.a = Mathf.Lerp(minOpacityPerHit, maxOpacityPerHit, mark.strength) * 0.85f;
             renderer.color = mark.blood
-                // Blood: dark red, nearly opaque, and it stays.
-                ? new Color(0.42f, 0.02f, 0.03f, Mathf.Lerp(0.5f, 0.92f, mark.strength))
-                // Bruise: pure darkening, no hue of its own, so it works on every
-                // fighter colour and on the photographic faces alike.
-                : new Color(0.05f, 0.02f, 0.05f,
-                            Mathf.Lerp(minOpacityPerHit, maxOpacityPerHit, mark.strength));
+                ? new Color(0.28f, 0.012f, 0.016f, Mathf.Lerp(0.5f, 0.90f, mark.strength))
+                : bruiseColor;
         }
 
         /// A blood mark as a PoSumo/BloodWound decal. The renderer colour carries
@@ -452,15 +465,15 @@ namespace PoSumo
             });
         }
 
-        /// Soft radial blob with a slightly bitten edge — a clean circle reads as a
-        /// sticker rather than a mark under the skin.
+        /// 128x128 organic mottled subdermal hematoma sprite with irregular
+        /// feathered edge and multi-frequency mottling.
         private static Sprite BruiseSprite()
         {
             if (_bruiseSprite != null)
             {
                 return _bruiseSprite;
             }
-            const int S = 64;
+            const int S = 128;
             var tex = new Texture2D(S, S, TextureFormat.RGBA32, false)
             {
                 wrapMode = TextureWrapMode.Clamp,
@@ -468,20 +481,29 @@ namespace PoSumo
                 name = "PoSumo_Bruise",
             };
             var centre = new Vector2(S * 0.5f, S * 0.5f);
-            float radius = S * 0.5f;
+            float radius = S * 0.48f;
             for (int rowIndex = 0; rowIndex < S; rowIndex++)
             {
                 for (int columnIndex = 0; columnIndex < S; columnIndex++)
                 {
-                    var p = new Vector2(columnIndex + 0.5f, rowIndex + 0.5f);
-                    Vector2 d = p - centre;
+                    float u = columnIndex / (float)S;
+                    float v = rowIndex / (float)S;
+                    Vector2 d = new Vector2(columnIndex + 0.5f, rowIndex + 0.5f) - centre;
                     float angle = Mathf.Atan2(d.y, d.x);
-                    // Wobble the radius so the outline is irregular.
-                    float wobble = 1f + 0.16f * Mathf.Sin(angle * 3f) + 0.1f * Mathf.Sin(angle * 5f + 1.3f);
+                    float wobble = 1f
+                                   + 0.14f * Mathf.Sin(angle * 3f + 0.4f)
+                                   + 0.09f * Mathf.Sin(angle * 5f + 1.7f)
+                                   + 0.06f * Mathf.Sin(angle * 9f + 2.9f);
                     float dist = d.magnitude / (radius * wobble);
-                    float a = Mathf.Clamp01(1f - dist);
-                    // Squared falloff: dense core, soft edge.
-                    tex.SetPixel(columnIndex, rowIndex, new Color(1f, 1f, 1f, a * a));
+                    float falloff = Mathf.Clamp01(1f - dist);
+                    // Multi-frequency mottled capillary pooling (deterministic Perlin noise).
+                    float n1 = Mathf.PerlinNoise(u * 5.5f + 3.1f, v * 5.5f + 1.7f);
+                    float n2 = Mathf.PerlinNoise(u * 13f + 7.4f, v * 13f + 4.9f);
+                    float mottle = Mathf.Lerp(0.55f, 1.15f, n1 * 0.65f + n2 * 0.35f);
+                    float a = Mathf.Clamp01(falloff * falloff * mottle);
+                    // Slightly darker rim vs mottled interior for real hematoma depth.
+                    float shade = Mathf.Lerp(0.75f, 1.0f, falloff);
+                    tex.SetPixel(columnIndex, rowIndex, new Color(shade, shade * 0.92f, shade, a));
                 }
             }
             tex.Apply();

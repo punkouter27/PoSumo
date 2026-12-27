@@ -309,17 +309,7 @@ namespace PoSumo
             {
                 return;
             }
-            string story = Systems_Storylines.PreFight(nameA, nameB,
-                DisplayName(fighterA), DisplayName(fighterB));
-            if (story != null)
-            {
-                _story.text = story;
-                _story.style.display = DisplayStyle.Flex;
-            }
-            else
-            {
-                _story.style.display = DisplayStyle.None;
-            }
+            _story.style.display = DisplayStyle.None;
         }
 
         /// The only per-tick paint: two stamina bars, the push tug-of-war, and the

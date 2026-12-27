@@ -85,6 +85,20 @@ namespace PoSumo
         private ParticleSystem _zabutonParticles;
         private float _crowdExcitement;
 
+        // GPU-instanced ambient petals / autumn leaves / celebratory motes (#7).
+        private const int INSTANCED_COUNT = 64;
+        private Mesh _quadMesh;
+        private Material _instancedMat;
+        private MaterialPropertyBlock _instancedMpb;
+        private readonly Matrix4x4[] _matrices = new Matrix4x4[INSTANCED_COUNT];
+        private readonly Vector3[] _propPos = new Vector3[INSTANCED_COUNT];
+        private readonly Vector3[] _propVel = new Vector3[INSTANCED_COUNT];
+        private readonly float[] _propRot = new float[INSTANCED_COUNT];
+        private readonly float[] _propScale = new float[INSTANCED_COUNT];
+        private bool _instancedReady;
+
+        public int ActiveInstancedCount => _instancedReady ? INSTANCED_COUNT : 0;
+
         /// Seconds between Camera.main probes while no main camera exists. See LateUpdate.
         private const float CAMERA_PROBE_INTERVAL = 0.5f;
         private float _nextCameraProbe;
@@ -109,6 +123,7 @@ namespace PoSumo
                 _manager.RoundEnded += OnRoundEnded;
             }
             BuildZabutonParticles();
+            BuildInstancedProps();
 
             Collect();
             if (showShafts)
@@ -301,6 +316,75 @@ namespace PoSumo
             }
 
             AnimateShafts();
+            UpdateInstancedProps();
+        }
+
+        private void BuildInstancedProps()
+        {
+            if (!SystemInfo.supportsInstancing) return;
+            Shader sh = Shader.Find("Sprites/Default");
+            if (sh == null) return;
+            var tmp = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            _quadMesh = Instantiate(tmp.GetComponent<MeshFilter>().sharedMesh);
+            Destroy(tmp);
+            _instancedMat = new Material(sh) { enableInstancing = true };
+
+            Systems_ProceduralVenue venue = FindAnyObjectByType<Systems_ProceduralVenue>();
+            Color propCol = new Color(0.95f, 0.78f, 0.84f, 0.55f); // Sakura petals default
+            if (venue != null)
+            {
+                if (venue.ActiveTheme == Systems_ProceduralVenue.VenueTheme.AutumnCourtyard)
+                    propCol = new Color(0.88f, 0.42f, 0.16f, 0.68f); // Autumn maple leaves
+                else if (venue.ActiveTheme == Systems_ProceduralVenue.VenueTheme.LanternNightShrine)
+                    propCol = new Color(1.0f, 0.72f, 0.34f, 0.62f); // Warm glowing motes
+            }
+            _instancedMat.color = propCol;
+            _instancedMpb = new MaterialPropertyBlock();
+
+            var rng = new System.Random(20261226);
+            for (int i = 0; i < INSTANCED_COUNT; i++)
+            {
+                _propPos[i] = new Vector3(
+                    _arenaCenterX + (float)(rng.NextDouble() * 14.0 - 7.0),
+                    (float)(rng.NextDouble() * 6.0 - 0.5),
+                    -0.06f);
+                _propVel[i] = new Vector3(
+                    (float)(rng.NextDouble() * 0.6 - 0.3),
+                    -(float)(0.25 + rng.NextDouble() * 0.45),
+                    0f);
+                _propRot[i] = (float)(rng.NextDouble() * 360.0);
+                _propScale[i] = (float)(0.035 + rng.NextDouble() * 0.045);
+            }
+            _instancedReady = true;
+        }
+
+        private void UpdateInstancedProps()
+        {
+            if (!_instancedReady || _quadMesh == null || _instancedMat == null) return;
+            float dt = Time.deltaTime;
+            float t = Time.time;
+            float boost = 1f + _crowdExcitement * 2.2f;
+            for (int i = 0; i < INSTANCED_COUNT; i++)
+            {
+                float flutter = Mathf.Sin(t * 2.1f + i * 0.7f) * 0.38f;
+                _propPos[i].x += (_propVel[i].x + flutter) * dt * boost;
+                _propPos[i].y += _propVel[i].y * dt * boost;
+                _propRot[i] += (45f + (i % 5) * 18f) * dt * boost;
+                if (_propPos[i].y < -1.0f)
+                {
+                    _propPos[i].y = 5.6f;
+                    _propPos[i].x = _arenaCenterX + Mathf.Sin(i * 12.9898f + t) * 7.2f;
+                }
+                float s = _propScale[i];
+                _matrices[i] = Matrix4x4.TRS(_propPos[i], Quaternion.Euler(0f, 0f, _propRot[i]), new Vector3(s, s * 0.65f, 1f));
+            }
+            Graphics.DrawMeshInstanced(_quadMesh, 0, _instancedMat, _matrices, INSTANCED_COUNT, _instancedMpb);
+        }
+
+        private void OnDestroy()
+        {
+            if (_quadMesh != null) Destroy(_quadMesh);
+            if (_instancedMat != null) Destroy(_instancedMat);
         }
 
         // ------------------------------------------------------------ shafts

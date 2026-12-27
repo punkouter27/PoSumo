@@ -120,6 +120,15 @@ Training/*.log
 .pytest_cache/
 .ruff_cache/
 
+# Blender authoring scenes & backups (exported GLB/PNG live under Assets/)
+/ArtSource/
+*.blend1
+
+# Local build logs/test XMLs
+/Builds/*.log
+/Builds/*.xml
+.ruff_cache/
+
 # Unity Test Runner scratch scenes (written into Assets/ during a PlayMode run, removed after it;
 # an interrupted run leaves them behind)
 /Assets/InitTestScene*.unity

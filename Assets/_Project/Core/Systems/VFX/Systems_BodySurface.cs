@@ -56,6 +56,8 @@ namespace PoSumo
         [Tooltip("Sweat level at which beads join up into a sheet of water. Below this _Wet stays 0 — a lightly working fighter is shiny, not soaked.")]
         [Range(0f, 1f)] public float wetOnsetSweat = 0.25f;
         [Range(0f, 1f)] public float maxWet = 0.4f;
+        [Tooltip("Maximum subtle sweat-diluted blood soak blended into PoSumo/BodyLit.")]
+        [Range(0f, 1f)] public float maxBloodStain = 0.30f;
 
         [Header("Fatigue")]
         [Tooltip("Sheen a fully spent fighter carries even while standing still. Stamina is the body's own fatigue state (1 fresh, 0 spent), so this is the visible half of a number that already decides how hard the fighter can push.")]
@@ -101,27 +103,70 @@ namespace PoSumo
         private static readonly int BackLightId = Shader.PropertyToID("_BackLight");
         private static readonly int NormalProcId = Shader.PropertyToID("_NormalProc");
         private static readonly int ExertionId = Shader.PropertyToID("_Exertion");
+        private static readonly int BloodStainId = Shader.PropertyToID("_BloodStain");
 
         private Material _material;
         private Systems_GameMatchManager _manager;
+        private Systems_BodyDamage _damage;
         private ParticleSystem _sweatParticles;
+        private Material _steamMaterial;
+        private MeshRenderer _steamQuad;
+        private static Texture2D _sweatDropletTex;
+        private static readonly int SteamIntensityId = Shader.PropertyToID("_Intensity");
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetSurfaceStatics()
+        {
+            _sweatDropletTex = null;
+        }
+
+        /// Soft radial 32x32 droplet texture so sweat bursts never render as pale squares.
+        public static Texture2D SweatDropletTexture()
+        {
+            if (_sweatDropletTex != null) return _sweatDropletTex;
+            const int S = 32;
+            var tex = new Texture2D(S, S, TextureFormat.RGBA32, false)
+            {
+                wrapMode = TextureWrapMode.Clamp,
+                filterMode = FilterMode.Bilinear,
+                name = "PoSumo_SweatDroplet",
+            };
+            var centre = new Vector2(S * 0.5f, S * 0.5f);
+            float radius = S * 0.46f;
+            for (int y = 0; y < S; y++)
+            {
+                for (int x = 0; x < S; x++)
+                {
+                    float d = Vector2.Distance(new Vector2(x + 0.5f, y + 0.5f), centre) / radius;
+                    float a = Mathf.Clamp01(1f - d);
+                    a *= a;
+                    tex.SetPixel(x, y, new Color(1f, 1f, 1f, a));
+                }
+            }
+            tex.Apply();
+            _sweatDropletTex = tex;
+            return _sweatDropletTex;
+        }
         private bool _hasSweat;
         private bool _hasDirt;
         private bool _hasWet;
         private bool _hasFlash;
         private bool _hasExertion;
+        private bool _hasBloodStain;
 
         private float _sweat;
         private float _dirt;
         private float _wet;
         private float _flash;
         private float _exertion;
+        private float _bloodStain;
         private float _fatigueWet;
         private float _writtenSweat = -1f;
         private float _writtenDirt = -1f;
         private float _writtenWet = -1f;
         private float _writtenFlash = -1f;
         private float _writtenExertion = -1f;
+        private float _writtenBloodStain = -1f;
         private float _nextSweatBurstTime;
 
         private void Start()
@@ -157,12 +202,14 @@ namespace PoSumo
             _hasWet = _material.HasProperty(WetId);
             _hasFlash = _material.HasProperty(FlashId);
             _hasExertion = _material.HasProperty(ExertionId);
-            if (!_hasSweat && !_hasDirt && !_hasWet && !_hasFlash && !_hasExertion)
+            _hasBloodStain = _material.HasProperty(BloodStainId);
+            if (!_hasSweat && !_hasDirt && !_hasWet && !_hasFlash && !_hasExertion && !_hasBloodStain)
             {
                 enabled = false;
                 return;
             }
             BuildSweatParticles();
+            BuildHeatSteam();
 
             // Muscle detail and back light are a LOOK, not a state — they never
             // change during a bout, so they are written once here rather than
@@ -226,6 +273,7 @@ namespace PoSumo
             _wet = 0f;
             _flash = 0f;
             _exertion = 0f;
+            _bloodStain = 0f;
             _fatigueWet = 0f;
         }
 
@@ -248,7 +296,12 @@ namespace PoSumo
             emission.enabled = false;
             var rend = go.GetComponent<ParticleSystemRenderer>();
             Shader sh = Shader.Find("Sprites/Default");
-            if (sh != null) rend.sharedMaterial = new Material(sh);
+            if (sh != null)
+            {
+                var mat = new Material(sh) { name = "PoSumo_SweatMat" };
+                mat.mainTexture = SweatDropletTexture();
+                rend.sharedMaterial = mat;
+            }
             rend.sortingOrder = 6;
         }
 
@@ -257,6 +310,28 @@ namespace PoSumo
             if (_sweatParticles == null || _sweat < 0.15f) return;
             _sweatParticles.transform.position = new Vector3(worldPos.x, worldPos.y, -0.04f);
             _sweatParticles.Emit(count);
+        }
+
+        private void BuildHeatSteam()
+        {
+            Shader sh = Resources.Load<Shader>("Shaders/PoSumo_HeatShimmer") ?? Shader.Find("PoSumo/HeatShimmer");
+            if (sh == null) return;
+            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
+            go.name = "ThermalSweatSteam";
+            Collider col = go.GetComponent<Collider>();
+            if (col != null) Destroy(col);
+            go.transform.SetParent(transform, false);
+            go.transform.localScale = new Vector3(0.75f, 1.05f, 1f);
+            _steamMaterial = new Material(sh);
+            _steamMaterial.SetFloat(SteamIntensityId, 0f);
+            _steamQuad = go.GetComponent<MeshRenderer>();
+            _steamQuad.sharedMaterial = _steamMaterial;
+            _steamQuad.sortingOrder = 5;
+        }
+
+        private void OnDestroy()
+        {
+            if (_steamMaterial != null) Destroy(_steamMaterial);
         }
 
         /// Two separate consequences of one contact, and they deliberately do NOT
@@ -368,6 +443,31 @@ namespace PoSumo
             {
                 _material.SetFloat(ExertionId, _exertion);
                 _writtenExertion = _exertion;
+            }
+
+            if (_hasBloodStain)
+            {
+                if (_damage == null) _damage = Systems_BodyDamage.For(body);
+                float targetBlood = _damage != null ? _damage.BloodSoak01 * maxBloodStain : 0f;
+                _bloodStain = Mathf.MoveTowards(_bloodStain, targetBlood, 0.45f * Time.deltaTime);
+                if (Mathf.Abs(_bloodStain - _writtenBloodStain) > WRITE_EPSILON)
+                {
+                    _material.SetFloat(BloodStainId, _bloodStain);
+                    _writtenBloodStain = _bloodStain;
+                }
+            }
+
+            // Update rising thermal sweat-steam shimmer when stamina drops below 0.35.
+            if (_steamQuad != null && _steamMaterial != null && body.Chest != null)
+            {
+                float stamina = Mathf.Clamp01(body.Stamina);
+                float steamAmt = Mathf.InverseLerp(0.35f, 0.05f, stamina);
+                _steamQuad.enabled = steamAmt > 0.02f;
+                if (_steamQuad.enabled)
+                {
+                    _steamQuad.transform.position = (Vector3)body.Chest.position + new Vector3(0f, 0.52f, -0.02f);
+                    _steamMaterial.SetFloat(SteamIntensityId, steamAmt);
+                }
             }
 
             // Fling fine sweat droplets from rapidly whipping limbs when already sweaty.

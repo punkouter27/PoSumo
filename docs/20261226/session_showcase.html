@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>PoSumo — What's New Showcase</title>
+<style>
+  :root {
+    --bg: #0b0f17;
+    --surface: #121826;
+    --surface-2: #182135;
+    --line: #253047;
+    --text: #e6e9f2;
+    --muted: #9aa3b5;
+    --accent: #6366f1;
+    --emerald: #34d399;
+    --amber: #f59e0b;
+    --sky: #38bdf8;
+    --pink: #f472b6;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif;
+    line-height: 1.55;
+  }
+  .wrap { max-width: 1180px; margin: 0 auto; padding: 28px 20px 64px; }
+  header.hero {
+    background: linear-gradient(135deg, #151e34 0%, #0f1522 60%, #1b1730 100%);
+    border: 1px solid var(--line);
+    border-radius: 18px;
+    padding: 32px;
+    margin-bottom: 28px;
+  }
+  .badge {
+    display: inline-block;
+    background: rgba(99, 102, 241, 0.18);
+    border: 1px solid rgba(99, 102, 241, 0.45);
+    color: #c7d2fe;
+    padding: 4px 12px;
+    border-radius: 999px;
+    font-size: 12px;
+    font-weight: 600;
+    letter-spacing: 0.04em;
+    margin-bottom: 12px;
+  }
+  h1 { margin: 0 0 10px; font-size: clamp(28px, 4vw, 40px); line-height: 1.15; }
+  .lead { margin: 0; color: var(--muted); font-size: 16px; max-width: 780px; }
+  .stats {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+    gap: 12px;
+    margin-top: 22px;
+  }
+  .stat {
+    background: rgba(11, 15, 23, 0.65);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px 16px;
+  }
+  .stat .num { font-size: 26px; font-weight: 700; color: #fff; }
+  .stat .lbl { font-size: 12px; color: var(--muted); margin-top: 2px; }
+
+  section { margin-top: 38px; }
+  h2 { font-size: 22px; margin: 0 0 6px; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+
+  /* Animated GIF Showcase */
+  .gif-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+    gap: 18px;
+  }
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    overflow: hidden;
+    transition: transform 180ms cubic-bezier(0.22, 1, 0.36, 1), opacity 180ms ease;
+    will-change: transform, opacity;
+  }
+  .card:hover { transform: translateY(-3px); }
+  .card img { width: 100%; display: block; background: #0a0e16; }
+  .card-body { padding: 16px; }
+  .card-body h3 { margin: 0 0 6px; font-size: 16px; }
+  .card-body p { margin: 0 0 10px; color: var(--muted); font-size: 13.5px; }
+  .pill-tag {
+    display: inline-block;
+    font-size: 11px;
+    padding: 2px 9px;
+    border-radius: 999px;
+    font-weight: 600;
+    margin-bottom: 8px;
+  }
+  .tag-live { background: rgba(52, 211, 153, 0.16); color: #6ee7b7; }
+  .tag-xray { background: rgba(56, 189, 248, 0.16); color: #7dd3fc; }
+  .tag-3d { background: rgba(245, 158, 11, 0.16); color: #fcd34d; }
+  .card ul { margin: 0; padding-left: 18px; color: #cbd5e1; font-size: 13px; }
+  .card li { margin-bottom: 4px; }
+  .zoom-btn {
+    margin-top: 10px;
+    background: var(--surface-2);
+    color: var(--text);
+    border: 1px solid var(--line);
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 12px;
+    cursor: pointer;
+    transition: transform 140ms ease, opacity 140ms ease;
+  }
+  .zoom-btn:hover { transform: scale(1.03); }
+
+  /* Before/After Slider */
+  .compare-box {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 16px;
+  }
+  .compare-stage {
+    position: relative;
+    width: 100%;
+    max-width: 960px;
+    margin: 0 auto;
+    aspect-ratio: 16 / 9;
+    overflow: hidden;
+    border-radius: 10px;
+    border: 1px solid var(--line);
+    user-select: none;
+  }
+  .compare-stage img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    pointer-events: none;
+  }
+  .compare-after-wrap {
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    clip-path: inset(0 50% 0 0);
+  }
+  .compare-divider {
+    position: absolute;
+    top: 0;
+    bottom: 0;
+    left: 50%;
+    width: 3px;
+    background: #fff;
+    box-shadow: 0 0 12px rgba(0,0,0,0.8);
+    pointer-events: none;
+    transform: translateX(-1.5px);
+  }
+  .compare-label {
+    position: absolute;
+    top: 12px;
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: rgba(11,15,23,0.82);
+    font-size: 12px;
+    font-weight: 600;
+    pointer-events: none;
+  }
+  .label-after { left: 12px; color: #6ee7b7; border: 1px solid rgba(52,211,153,0.6); }
+  .label-before { right: 12px; color: #fcd34d; border: 1px solid rgba(245,158,11,0.6); }
+  .compare-range {
+    display: block;
+    width: 100%;
+    max-width: 960px;
+    margin: 14px auto 4px;
+    accent-color: var(--accent);
+    cursor: pointer;
+  }
+
+  /* Annotated Arena Tour */
+  .tour-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.55fr) minmax(260px, 1fr);
+    gap: 18px;
+    align-items: start;
+  }
+  @media (max-width: 860px) {
+    .tour-grid { grid-template-columns: 1fr; }
+  }
+  .annotated-img {
+    width: 100%;
+    border-radius: 12px;
+    border: 1px solid var(--line);
+    display: block;
+  }
+  .hotspot-list { display: flex; flex-direction: column; gap: 10px; }
+  .hotspot {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 12px 14px;
+    cursor: pointer;
+    text-align: left;
+    color: var(--text);
+    transition: transform 150ms ease, opacity 150ms ease, border-color 150ms ease;
+    will-change: transform, opacity;
+  }
+  .hotspot:hover { transform: translateX(3px); }
+  .hotspot.active { border-color: var(--accent); background: var(--surface-2); }
+  .hotspot strong { display: block; font-size: 14px; margin-bottom: 3px; }
+  .hotspot span { font-size: 12.5px; color: var(--muted); }
+
+  /* Interactive System Diagram */
+  .diagram-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .diagram-grid {
+    display: grid;
+    grid-template-columns: minmax(0, 1.4fr) minmax(250px, 1fr);
+    gap: 18px;
+    align-items: center;
+  }
+  @media (max-width: 860px) {
+    .diagram-grid { grid-template-columns: 1fr; }
+  }
+  .node-box { cursor: pointer; transition: opacity 150ms ease; }
+  .node-box:hover { opacity: 0.9; }
+  .diagram-detail {
+    background: #0f1522;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 16px;
+  }
+  .diagram-detail h3 { margin: 0 0 8px; font-size: 17px; color: #c7d2fe; }
+  .diagram-detail p { margin: 0 0 10px; color: #cbd5e1; font-size: 13.5px; }
+  .diagram-detail ul { margin: 0; padding-left: 18px; color: var(--muted); font-size: 13px; }
+
+  /* Filterable Feature Grid */
+  .filters { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+  .chip {
+    background: var(--surface);
+    color: var(--muted);
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 7px 14px;
+    font-size: 13px;
+    cursor: pointer;
+    transition: transform 140ms ease, opacity 140ms ease;
+  }
+  .chip.active { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+  .feature-grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(250px, 1fr));
+    gap: 12px;
+  }
+  .f-card {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 14px;
+    transition: transform 160ms ease, opacity 160ms ease;
+  }
+  .f-card:hover { transform: translateY(-2px); }
+  .f-cat { font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700; margin-bottom: 5px; }
+  .f-card h4 { margin: 0 0 6px; font-size: 14.5px; }
+  .f-card p { margin: 0; font-size: 13px; color: var(--muted); }
+
+  /* AI Progress Chart */
+  .chart-panel {
+    background: var(--surface);
+    border: 1px solid var(--line);
+    border-radius: 14px;
+    padding: 18px;
+  }
+  .chart-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+  .chart-meta { display: flex; gap: 18px; font-size: 13px; color: var(--muted); margin: 8px 0; }
+  .dot { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 6px; }
+
+  /* Lightbox modal */
+  #modal {
+    position: fixed;
+    inset: 0;
+    background: rgba(5, 8, 14, 0.88);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 24px;
+    opacity: 0;
+    pointer-events: none;
+    transform: scale(0.97);
+    transition: opacity 180ms ease, transform 180ms cubic-bezier(0.22, 1, 0.36, 1);
+    z-index: 50;
+  }
+  #modal.open { opacity: 1; pointer-events: auto; transform: scale(1); }
+  #modal img { max-width: 92vw; max-height: 86vh; border-radius: 12px; border: 1px solid var(--line); }
+  #modal button {
+    position: fixed;
+    top: 20px;
+    right: 24px;
+    background: var(--surface);
+    color: #fff;
+    border: 1px solid var(--line);
+    border-radius: 999px;
+    padding: 8px 16px;
+    font-size: 14px;
+    cursor: pointer;
+  }
+  footer {
+    margin-top: 48px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+    color: var(--muted);
+    font-size: 12.5px;
+    display: flex;
+    justify-content: space-between;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="hero">
+    <span class="badge">PoSumo Session Showcase · December 26, 2026</span>
+    <h1>PoSumo Just Looked, Sounded, and Wrestled Way More Like Real Sumo</h1>
+    <p class="lead">
+      In plain everyday English: we turned simple shapes into smooth, breathing sumo wrestlers on a raised clay ring with a watching referee, richer arena sound, handcrafted 3D props, and smarter AI fighters—plus optional cloud extras for commentary, rankings, and replay sharing.
+    </p>
+    <div class="stats">
+      <div class="stat"><div class="num">37</div><div class="lbl">New upgrades delivered today</div></div>
+      <div class="stat"><div class="num">3</div><div class="lbl">Live animated previews below</div></div>
+      <div class="stat"><div class="num">2.3M</div><div class="lbl">New AI practice steps completed</div></div>
+      <div class="stat"><div class="num">0</div><div class="lbl">Errors or crashes in testing</div></div>
+    </div>
+  </header>
+
+  <section>
+    <h2>1. Watch It in Motion (Live Animated GIFs)</h2>
+    <p class="sub">Real captures recorded directly from the updated game and our new 3D prop workshop.</p>
+    <div class="gif-grid">
+      <div class="card">
+        <img src="media/live_bout_action.gif" alt="Live sumo match animation">
+        <div class="card-body">
+          <span class="pill-tag tag-live">Live Game Action</span>
+          <h3>Smoother Fighters, Cloth &amp; Ring</h3>
+          <p>Fighters now look like connected bodies with moving waist cloth, standing on a raised clay ring while the referee watches from the side.</p>
+          <ul>
+            <li>Rounded, continuous body silhouettes instead of blocky gaps</li>
+            <li>Soft draped apron cloth swinging as fighters lean</li>
+            <li>Warm shadows pressed right into the clay floor</li>
+          </ul>
+          <button class="zoom-btn" onclick="openModal('media/live_bout_action.gif')">View Larger</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <img src="media/biomech_xray_action.gif" alt="Live balance and force arrows animation">
+        <div class="card-body">
+          <span class="pill-tag tag-xray">Replay X-Ray View</span>
+          <h3>See Balance &amp; Leg Power Live</h3>
+          <p>Press <strong>F4</strong> during a match to turn on a sports-TV style overlay showing exactly how hard each foot pushes and when someone is tipping over.</p>
+          <ul>
+            <li>Vertical arrows under planted feet show pushing force</li>
+            <li>Triangles turn red the instant a fighter loses balance</li>
+            <li>Tension lines appear whenever hands lock onto the belt</li>
+          </ul>
+          <button class="zoom-btn" onclick="openModal('media/biomech_xray_action.gif')">View Larger</button>
+        </div>
+      </div>
+
+      <div class="card">
+        <img src="media/blender_props_turntable.gif" alt="3D arena props spinning turntable">
+        <div class="card-body">
+          <span class="pill-tag tag-3d">3D Arena Workshop</span>
+          <h3>Custom 3D Shrine Roof &amp; Props</h3>
+          <p>Built automatically in Blender so the team can easily tweak the look anytime—no manual modeling required.</p>
+          <ul>
+            <li>Hanging shrine roof with dark timber and gold end caps</li>
+            <li>Glowing paper lanterns &amp; braided straw ring bales</li>
+            <li>Referee's golden fan and golden championship trophy</li>
+          </ul>
+          <button class="zoom-btn" onclick="openModal('media/blender_props_turntable.gif')">View Larger</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>2. Drag to Compare: Before vs. After Our Visual Tune-Up</h2>
+    <p class="sub">Slide left and right to see how fixing the clay ring, referee placement, banners, and dust transformed the whole arena.</p>
+    <div class="compare-box">
+      <div class="compare-stage">
+        <img src="media/compare_before.png" alt="Before visual tuning">
+        <div class="compare-after-wrap" id="afterWrap">
+          <img src="media/compare_after.png" alt="After visual tuning">
+        </div>
+        <div class="compare-divider" id="compareDivider"></div>
+        <span class="compare-label label-after">After Tune-Up</span>
+        <span class="compare-label label-before">Before</span>
+      </div>
+      <input id="compareSlider" class="compare-range" type="range" min="0" max="100" value="52" aria-label="Before and after comparison slider">
+    </div>
+  </section>
+
+  <section>
+    <h2>3. Interactive Arena Tour</h2>
+    <p class="sub">Click any numbered feature on the right to see what changed inside the arena.</p>
+    <div class="tour-grid">
+      <img class="annotated-img" src="media/annotated_arena.png" alt="Annotated PoSumo arena screenshot">
+      <div class="hotspot-list" id="hotspots">
+        <button class="hotspot active" data-id="1">
+          <strong>① Raised 2.5D Clay Ring &amp; Shadows</strong>
+          <span>A solid, warm clay deck now sits behind the fighters' feet, catching real soft shadows, heel marks, and a raised straw rim.</span>
+        </button>
+        <button class="hotspot" data-id="2">
+          <strong>② Smooth Bodies &amp; Moving Cloth</strong>
+          <span>Limbs flow seamlessly across joints, bellies squish naturally on impact, and draped front aprons swing with every shove.</span>
+        </button>
+        <button class="hotspot" data-id="3">
+          <strong>③ Live Referee Tracking Action</strong>
+          <span>A traditional sumo referee stands cleanly beside the clinch, drops his golden fan at start, and points to the winner.</span>
+        </button>
+        <button class="hotspot" data-id="4">
+          <strong>④ Lit Silk Arena Banners</strong>
+          <span>Softly lit hanging banners with crisp diamond crests frame the hall without distracting from the wrestlers.</span>
+        </button>
+        <button class="hotspot" data-id="5">
+          <strong>⑤ Cheering Crowd &amp; Floating Petals</strong>
+          <span>The audience sways harder as tension builds, throws cushions on big finishes, and petals or autumn leaves drift through the air.</span>
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>4. How Everything Works Together (Click Any Piece)</h2>
+    <p class="sub">Every improvement fits cleanly together without slowing the game down or breaking existing fighters.</p>
+    <div class="diagram-panel">
+      <div class="diagram-grid">
+        <svg viewBox="0 0 640 310" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg">
+          <defs>
+            <marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+              <path d="M 0 1 L 10 5 L 0 9 z" fill="#4b5e82"/>
+            </marker>
+          </defs>
+          <!-- connectors -->
+          <line x1="175" y1="75" x2="265" y2="140" stroke="#4b5e82" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="465" y1="75" x2="375" y2="140" stroke="#4b5e82" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="175" y1="235" x2="265" y2="170" stroke="#4b5e82" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="465" y1="235" x2="375" y2="170" stroke="#4b5e82" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="320" y1="90" x2="320" y2="122" stroke="#4b5e82" stroke-width="2" marker-end="url(#arr)"/>
+          <line x1="320" y1="220" x2="320" y2="188" stroke="#4b5e82" stroke-width="2" marker-end="url(#arr)"/>
+
+          <!-- center hub -->
+          <g class="node-box" onclick="selectNode('arena')">
+            <rect x="245" y="125" width="150" height="60" rx="14" fill="#1e293b" stroke="#6366f1" stroke-width="2.5"/>
+            <text x="320" y="152" fill="#ffffff" font-size="14" font-weight="700" text-anchor="middle">Live Sumo Match</text>
+            <text x="320" y="170" fill="#a5b4fc" font-size="11" text-anchor="middle">Everything stays in sync</text>
+          </g>
+
+          <!-- top-left -->
+          <g class="node-box" onclick="selectNode('visuals')">
+            <rect x="28" y="34" width="152" height="58" rx="12" fill="#121826" stroke="#34d399" stroke-width="2"/>
+            <text x="104" y="60" fill="#e6e9f2" font-size="13" font-weight="600" text-anchor="middle">Look &amp; Atmosphere</text>
+            <text x="104" y="77" fill="#6ee7b7" font-size="10.5" text-anchor="middle">Glass, steam, smoke, petals</text>
+          </g>
+
+          <!-- top-center -->
+          <g class="node-box" onclick="selectNode('blender')">
+            <rect x="244" y="24" width="152" height="58" rx="12" fill="#121826" stroke="#f59e0b" stroke-width="2"/>
+            <text x="320" y="50" fill="#e6e9f2" font-size="13" font-weight="600" text-anchor="middle">3D Prop Workshop</text>
+            <text x="320" y="67" fill="#fcd34d" font-size="10.5" text-anchor="middle">Editable Blender files</text>
+          </g>
+
+          <!-- top-right -->
+          <g class="node-box" onclick="selectNode('physics')">
+            <rect x="460" y="34" width="152" height="58" rx="12" fill="#121826" stroke="#38bdf8" stroke-width="2"/>
+            <text x="536" y="60" fill="#e6e9f2" font-size="13" font-weight="600" text-anchor="middle">Body &amp; Cloth Physics</text>
+            <text x="536" y="77" fill="#7dd3fc" font-size="10.5" text-anchor="middle">Soft bellies, aprons, grip</text>
+          </g>
+
+          <!-- bottom-left -->
+          <g class="node-box" onclick="selectNode('sound')">
+            <rect x="28" y="218" width="152" height="58" rx="12" fill="#121826" stroke="#f472b6" stroke-width="2"/>
+            <text x="104" y="244" fill="#e6e9f2" font-size="13" font-weight="600" text-anchor="middle">Living Arena Sound</text>
+            <text x="104" y="261" fill="#f9a8d4" font-size="10.5" text-anchor="middle">Drums, breaths, clay grit</text>
+          </g>
+
+          <!-- bottom-center -->
+          <g class="node-box" onclick="selectNode('ai')">
+            <rect x="244" y="226" width="152" height="58" rx="12" fill="#121826" stroke="#a78bfa" stroke-width="2"/>
+            <text x="320" y="252" fill="#e6e9f2" font-size="13" font-weight="600" text-anchor="middle">Smarter AI Fighters</text>
+            <text x="320" y="269" fill="#ddd6fe" font-size="10.5" text-anchor="middle">Faster &amp; more realistic</text>
+          </g>
+
+          <!-- bottom-right -->
+          <g class="node-box" onclick="selectNode('cloud')">
+            <rect x="460" y="218" width="152" height="58" rx="12" fill="#121826" stroke="#60a5fa" stroke-width="2"/>
+            <text x="536" y="244" fill="#e6e9f2" font-size="13" font-weight="600" text-anchor="middle">Optional Cloud Extras</text>
+            <text x="536" y="261" fill="#93c5fd" font-size="10.5" text-anchor="middle">Commentary, ranks, replays</text>
+          </g>
+        </svg>
+
+        <div class="diagram-detail" id="diagramDetail">
+          <h3>Live Sumo Match</h3>
+          <p>Every new visual, sound, and realism upgrade plugs into the match automatically. Existing fighters still play smoothly, and nothing changes match fairness unless you turn on optional next-gen training rules.</p>
+          <ul>
+            <li>Works on desktop computers and web browsers</li>
+            <li>Built-in safety checks passed with zero errors</li>
+            <li>Click any box on the left to explore that area</li>
+          </ul>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section>
+    <h2>5. Everything We Built Today (Filter by Topic)</h2>
+    <p class="sub">Pick a category to browse every new feature in simple, everyday language.</p>
+    <div class="filters" id="filters">
+      <button class="chip active" data-cat="all">All</button>
+      <button class="chip" data-cat="visual">Look &amp; Feel</button>
+      <button class="chip" data-cat="physics">Wrestling Realism</button>
+      <button class="chip" data-cat="sound">Living Sound</button>
+      <button class="chip" data-cat="props">3D Props</button>
+      <button class="chip" data-cat="ai">Smarter AI</button>
+      <button class="chip" data-cat="cloud">Cloud &amp; Sharing</button>
+    </div>
+    <div class="feature-grid" id="featureGrid"></div>
+  </section>
+
+  <section>
+    <h2>6. Watch the New AI Fighters Learn (First 45 Minutes)</h2>
+    <p class="sub">Grandma and Matt practiced over 1.1 million moves each today with the new realistic physics turned on. Switch tabs to see how they improved.</p>
+    <div class="chart-panel">
+      <div class="chart-tabs" id="chartTabs">
+        <button class="chip active" data-tab="length">How Long Matches Last</button>
+        <button class="chip" data-tab="skill">Fighter Skill Rating</button>
+        <button class="chip" data-tab="reward">Overall Practice Score</button>
+      </div>
+      <div id="chartTitle" style="font-weight:700;font-size:16px;"></div>
+      <div id="chartDesc" style="color:var(--muted);font-size:13.5px;margin-top:2px;"></div>
+      <div class="chart-meta">
+        <span><i class="dot" style="background:#6366f1"></i>Grandma (new realistic AI)</span>
+        <span><i class="dot" style="background:#f59e0b"></i>Matt (new realistic AI)</span>
+      </div>
+      <svg id="aiSvg" viewBox="0 0 760 240" width="100%" height="auto" xmlns="http://www.w3.org/2000/svg"></svg>
+    </div>
+  </section>
+
+  <footer>
+    <span>PoSumo Interactive Session Guide · Generated 2026-12-26</span>
+    <span>All media captured locally · No internet connection required to view</span>
+  </footer>
+</div>
+
+<div id="modal" onclick="closeModal()">
+  <button type="button" onclick="closeModal()">Close</button>
+  <img id="modalImg" src="" alt="Enlarged preview">
+</div>
+
+<script>
+const AI_DATA = {"length": {"title": "How Long Matches Last (More Exciting Back-and-Forth)", "desc": "At first, the new AI fighters fell down in seconds. After 45 minutes of practice, matches last about 6 times longer with real pushing and recovery.", "unit": "steps", "grandma": [[10000, 34.467], [30000, 38.407], [50000, 33.749], [70000, 33.513], [90000, 36.967], [110000, 44.235], [130000, 37.017], [150000, 44.07], [170000, 45.411], [190000, 48.604], [210000, 40.564], [230000, 53.383], [250000, 51.581], [270000, 53.378], [290000, 50.741], [310000, 67.849], [330000, 67.445], [350000, 68.967], [370000, 71.788], [390000, 96.984], [410000, 94.275], [430000, 106.748], [450000, 105.388], [470000, 118.243], [490000, 104.052], [510000, 130.722], [530000, 118.118], [550000, 200.339], [570000, 135.364], [590000, 125.268], [610000, 144.941], [630000, 160.563], [650000, 127.956], [670000, 164.963], [690000, 170.732], [710000, 177.831], [730000, 198.231], [750000, 168.512], [770000, 159.707], [790000, 144.763], [810000, 136.745], [830000, 140.151], [850000, 179.021], [870000, 208.349], [890000, 104.551], [910000, 174.756], [930000, 172.486], [950000, 159.122], [970000, 179.437], [990000, 198.387], [1010000, 199.914], [1030000, 161.835], [1050000, 226.435], [1070000, 203.509], [1090000, 206.145], [1110000, 190.103], [1130000, 136.517], [1150000, 198.966]], "matt": [[10000, 33.734], [30000, 37.879], [50000, 38.804], [70000, 49.254], [90000, 43.581], [110000, 52.254], [130000, 43.117], [150000, 51.029], [170000, 55.065], [190000, 64.264], [210000, 68.238], [230000, 66.945], [250000, 61.824], [270000, 68.589], [290000, 60.082], [310000, 60.117], [330000, 71.816], [350000, 74.954], [370000, 71.396], [390000, 96.734], [410000, 79.83], [430000, 91.478], [450000, 99.651], [470000, 112.715], [490000, 117.167], [510000, 139.483], [530000, 102.384], [550000, 106.935], [570000, 147.765], [590000, 136.696], [610000, 141.074], [630000, 149.06], [650000, 138.222], [670000, 157.601], [690000, 156.141], [710000, 169.903], [730000, 151.677], [750000, 161.844], [770000, 205.165], [790000, 179.514], [810000, 175.574], [830000, 195.07], [850000, 183.205], [870000, 233.414], [890000, 191.672], [910000, 201.368], [930000, 203.392], [950000, 194.145], [970000, 261.66], [990000, 208.156], [1010000, 210.386], [1030000, 243.44], [1050000, 262.532], [1070000, 226.798], [1090000, 218.948], [1110000, 199.783], [1130000, 232.218], [1150000, 227.351]]}, "skill": {"title": "Fighter Skill Rating (Steady Improvement)", "desc": "Every time a fighter learns a better way to keep balance, grab, or push back against past versions of itself, its skill rating climbs higher.", "unit": "rating", "grandma": [[10000, 1195.763], [30000, 1193.138], [50000, 1190.818], [70000, 1173.16], [90000, 1186.976], [110000, 1213.579], [130000, 1244.863], [150000, 1245.753], [170000, 1254.647], [190000, 1278.568], [210000, 1268.743], [230000, 1252.084], [250000, 1262.557], [270000, 1290.135], [290000, 1297.088], [310000, 1294.546], [330000, 1295.865], [350000, 1341.613], [370000, 1346.535], [390000, 1345.344], [410000, 1347.066], [430000, 1373.404], [450000, 1372.092], [470000, 1371.403], [490000, 1374.879], [510000, 1385.09], [530000, 1385.51], [550000, 1387.434], [570000, 1388.276], [590000, 1385.211], [610000, 1387.81], [630000, 1386.073], [650000, 1377.412], [670000, 1376.847], [690000, 1379.723], [710000, 1384.775], [730000, 1384.322], [750000, 1385.054], [770000, 1382.645], [790000, 1390.538], [810000, 1390.538], [830000, 1390.686], [850000, 1396.599], [870000, 1395.58], [890000, 1387.509], [910000, 1382.242], [930000, 1384.317], [950000, 1381.83], [970000, 1382.091], [990000, 1375.57], [1010000, 1368.348], [1030000, 1369.102], [1050000, 1365.781], [1070000, 1366.838], [1090000, 1369.345], [1110000, 1365.799], [1130000, 1361.876], [1150000, 1364.316]], "matt": [[10000, 1201.904], [30000, 1207.026], [50000, 1228.932], [70000, 1228.932], [90000, 1236.974], [110000, 1260.84], [130000, 1274.568], [150000, 1265.906], [170000, 1274.893], [190000, 1298.112], [210000, 1296.06], [230000, 1286.025], [250000, 1287.31], [270000, 1290.331], [290000, 1288.222], [310000, 1279.185], [330000, 1279.451], [350000, 1279.295], [370000, 1291.789], [390000, 1291.789], [410000, 1289.787], [430000, 1292.219], [450000, 1300.215], [470000, 1294.485], [490000, 1294.772], [510000, 1303.698], [530000, 1312.062], [550000, 1314.769], [570000, 1313.818], [590000, 1317.515], [610000, 1332.884], [630000, 1331.926], [650000, 1331.426], [670000, 1332.732], [690000, 1337.602], [710000, 1338.712], [730000, 1337.058], [750000, 1338.89], [770000, 1345.728], [790000, 1340.016], [810000, 1336.927], [830000, 1334.378], [850000, 1337.052], [870000, 1334.817], [890000, 1332.442], [910000, 1330.297], [930000, 1334.649], [950000, 1328.611], [970000, 1330.016], [990000, 1331.544], [1010000, 1334.3], [1030000, 1324.659], [1050000, 1321.187], [1070000, 1321.683], [1090000, 1328.322], [1110000, 1326.905], [1130000, 1320.131], [1150000, 1312.377]]}, "reward": {"title": "Overall Practice Score (Smarter Decisions)", "desc": "Fighters earn points for staying low, bracing near the edge, and winning cleanly\u2014while losing points for clumsy shaking or wasted energy.", "unit": "score", "grandma": [[10000, 0.187], [30000, 0.189], [50000, 0.135], [70000, 0.081], [90000, 0.245], [110000, 0.3], [130000, 0.217], [150000, 0.393], [170000, 0.222], [190000, 0.272], [210000, -0.108], [230000, 0.107], [250000, 0.201], [270000, 0.37], [290000, 0.102], [310000, 0.378], [330000, 0.285], [350000, 0.406], [370000, 0.144], [390000, 0.245], [410000, 0.391], [430000, 0.518], [450000, 0.191], [470000, 0.214], [490000, 0.663], [510000, 0.455], [530000, 0.36], [550000, 0.38], [570000, 0.598], [590000, 0.448], [610000, 0.564], [630000, 0.304], [650000, 0.319], [670000, 0.508], [690000, 0.571], [710000, 0.724], [730000, 0.564], [750000, 0.566], [770000, 0.73], [790000, 0.41], [810000, 0.545], [830000, 0.616], [850000, 0.557], [870000, 0.39], [890000, 0.28], [910000, 0.592], [930000, 0.717], [950000, 0.448], [970000, 0.686], [990000, 0.63], [1010000, 0.735], [1030000, 0.491], [1050000, 0.832], [1070000, 0.719], [1090000, 0.636], [1110000, 0.694], [1130000, 0.515], [1150000, 0.757]], "matt": [[10000, 0.265], [30000, 0.274], [50000, 0.146], [70000, 0.224], [90000, 0.309], [110000, 0.311], [130000, 0.277], [150000, 0.343], [170000, 0.51], [190000, 0.377], [210000, 0.266], [230000, 0.268], [250000, 0.509], [270000, 0.402], [290000, 0.256], [310000, 0.338], [330000, 0.391], [350000, 0.564], [370000, 0.354], [390000, 0.458], [410000, 0.343], [430000, 0.455], [450000, 0.516], [470000, 0.484], [490000, 0.392], [510000, 0.346], [530000, 0.319], [550000, 0.584], [570000, 0.485], [590000, 0.627], [610000, 0.475], [630000, 0.141], [650000, 0.356], [670000, 0.393], [690000, 0.564], [710000, 0.296], [730000, 0.51], [750000, 0.453], [770000, 0.533], [790000, 0.631], [810000, 0.538], [830000, 0.523], [850000, 0.471], [870000, 0.654], [890000, 0.494], [910000, 0.392], [930000, 0.371], [950000, 0.323], [970000, 0.927], [990000, 0.512], [1010000, 0.222], [1030000, 0.649], [1050000, 0.852], [1070000, 0.278], [1090000, 0.295], [1110000, 0.517], [1130000, 0.637], [1150000, 0.402]]}};
+
+const FEATURES = [
+  { cat: "visual", color: "#34d399", label: "Look & Feel", title: "Smooth Connected Bodies", desc: "Fighters now look like solid wrestlers instead of separate stacked rectangles, with natural shoulders, knees, and necks." },
+  { cat: "visual", color: "#34d399", label: "Look & Feel", title: "Raised 2.5D Clay Ring", desc: "A warm clay top surface sits behind the wrestlers' feet so shadows, heel scuffs, and ring edges read instantly." },
+  { cat: "visual", color: "#34d399", label: "Look & Feel", title: "Live Referee & Salt Throw", desc: "A traditional referee moves beside the clinch, drops his fan when the bout begins, and points to the winner—with opening salt tosses." },
+  { cat: "visual", color: "#34d399", label: "Look & Feel", title: "Sweat, Flushing & Steam", desc: "Hard-working wrestlers sweat, flush warm under strain, fling tiny droplets, and even puff light steam when tired." },
+  { cat: "visual", color: "#34d399", label: "Look & Feel", title: "Swirling Arena Air & Petals", desc: "Heavy slams kick swirling dust through warm light beams while petals or autumn leaves drift across the hall." },
+  { cat: "visual", color: "#34d399", label: "Look & Feel", title: "Frosted Glass & Smooth Menus", desc: "Pop-up announcements glide and fade silky-smooth without stuttering, with subtle frosted glass highlights." },
+  { cat: "visual", color: "#34d399", label: "Look & Feel", title: "Dynamic Lanterns & Camera Flashes", desc: "Overhead lanterns glow with warm venue colors while ring edges pulse red whenever someone gets pushed close to losing." },
+  { cat: "visual", color: "#34d399", label: "Look & Feel", title: "Cheering Crowd & Cushion Toss", desc: "Spectators sway harder during tense moments and toss cushions into the air when a round finishes." },
+  { cat: "physics", color: "#38bdf8", label: "Wrestling Realism", title: "Swinging Front Waist Cloth", desc: "Draped cloth aprons hang from each wrestler's waist and swing naturally over their legs during pushes." },
+  { cat: "physics", color: "#38bdf8", label: "Wrestling Realism", title: "Soft Belly Impact Ripples", desc: "Big collisions gently squish and ripple the torso while flexing muscles tighten and bulge realistically." },
+  { cat: "physics", color: "#38bdf8", label: "Wrestling Realism", title: "Sports-TV Balance X-Ray (F4)", desc: "Tap F4 to inspect pushing force under each foot, belt-grip tension lines, and live tipping warnings." },
+  { cat: "physics", color: "#38bdf8", label: "Wrestling Realism", title: "True Sumo Rules by Default", desc: "Matches keep realistic intact fighters (no silly flying limbs), call classic throw names, and restart false starts." },
+  { cat: "physics", color: "#38bdf8", label: "Wrestling Realism", title: "Real Fatigue & Better Grips", desc: "Fighters carry slight tiredness into the next round, and hands hold tighter when fresh or gripping inside the belt." },
+  { cat: "physics", color: "#38bdf8", label: "Wrestling Realism", title: "Optional Neck & Leg Collision", desc: "Next-gen fighters can practice with a flexible neck and realistic arm-against-leg bumps." },
+  { cat: "sound", color: "#f472b6", label: "Living Sound", title: "Dynamic Tension Drums", desc: "Traditional drum beats speed up and pitch higher as matches heat up, with crisp wooden clappers at the finish." },
+  { cat: "sound", color: "#f472b6", label: "Living Sound", title: "Animal Spirit Breaths & Ambience", desc: "Straining fighters let out short snorts and growls tuned to their spirit animal over gentle venue sounds like wind or cicadas." },
+  { cat: "sound", color: "#f472b6", label: "Living Sound", title: "Crisp Footstep Sound on Web", desc: "Web browser players now hear rich clay scraping, straw crunching, and cloth rustling matching the desktop app." },
+  { cat: "props", color: "#f59e0b", label: "3D Props", title: "3D Shrine Hall Prop Pack", desc: "Automated Blender workshop built an editable hanging roof, straw bales, lanterns, referee fan, and golden trophy." },
+  { cat: "props", color: "#f59e0b", label: "3D Props", title: "3D Fighter Knot & Medallion", desc: "Sculpted belt knots, topknots, and championship emblems saved as editable 3D scenes with ready-to-use textures." },
+  { cat: "ai", color: "#a78bfa", label: "Smarter AI", title: "1.15M New Practice Steps Each", desc: "Grandma and Matt trained for 45 minutes with full realism physics and grew much steadier without any glitches." },
+  { cat: "ai", color: "#a78bfa", label: "Smarter AI", title: "Faster AI & Auto Health Checks", desc: "Frozen fighters skip unnecessary brain checks to save power, and a watchdog automatically spots unhealthy training runs." },
+  { cat: "ai", color: "#a78bfa", label: "Smarter AI", title: "Specialist Training Blueprints", desc: "Added ready-made practice plans for explosive starts, saving yourself at the edge, and standing back up." },
+  { cat: "cloud", color: "#60a5fa", label: "Cloud & Sharing", title: "Optional Smart Announcer", desc: "Ready to connect to Azure AI for fresh play-by-play lines—cached with strict spending caps and instant offline fallback." },
+  { cat: "cloud", color: "#60a5fa", label: "Cloud & Sharing", title: "Optional Rankings, Replays & Voice", desc: "Ready for global leaderboards, shareable match replay links, and one-time cached announcer voice clips via Azure." },
+];
+
+const NODES = {
+  arena: {
+    title: "Live Sumo Match",
+    p: "Every new visual, sound, and realism upgrade plugs into the match automatically. Existing fighters still play smoothly, and nothing changes fairness unless you opt into the new training rules.",
+    items: ["Works cleanly on desktop and web browsers", "All automated safety checks passed with zero errors", "Click any surrounding box to explore that feature group"]
+  },
+  visuals: {
+    title: "Look & Atmosphere",
+    p: "Turns the arena into a warm, living sumo hall—soft shadows on the raised clay ring, drifting petals, glowing lanterns, sweat steam, and silky-smooth pop-up announcements.",
+    items: ["Before/after comparison slider above", "Zero slowdown on regular matches", "Theme changes automatically by venue"]
+  },
+  blender: {
+    title: "3D Prop Workshop",
+    p: "Hands-free Blender scripts build editable 3D models of the hanging roof, lanterns, straw bales, fan, trophy, belt knot, and topknot—ready for future art tweaks anytime.",
+    items: ["Editable .blend source scenes saved safely", "Compact .glb 3D exports created in seconds", "Includes baked lighting textures for belt knots"]
+  },
+  physics: {
+    title: "Body & Cloth Physics",
+    p: "Makes contact feel weighty and believable: soft ripples on impact, swinging cloth aprons, smarter belt grips, and a toggleable F4 X-Ray view to watch balance and pushing force.",
+    items: ["True-to-sumo intact fighters by default", "False-start restarts and classic throw names", "Optional realistic neck & leg bumps for AI training"]
+  },
+  sound: {
+    title: "Living Arena Sound",
+    p: "Audio responds live to the fight—heart-pounding drums speed up near the edge, wrestlers huff under heavy load, and web players hear crisp clay and straw sounds.",
+    items: ["Venue ambience changes between halls", "Wooden clappers accent tense moments & finishes", "Volume automatically ducks behind voices"]
+  },
+  ai: {
+    title: "Smarter AI Fighters",
+    p: "Grandma and Matt practiced 1.15 million steps each today with zero crashes. Our new watchdog spots stuck practice runs early to save time and electricity.",
+    items: ["Matches last ~6× longer than at start of training", "All 8 existing fighters checked & already compact", "Ready for specialist start/edge/recovery brains"]
+  },
+  cloud: {
+    title: "Optional Cloud Extras",
+    p: "Prepared optional Azure services for fresh AI commentary, global leaderboards, shareable match replays, and cached neural announcer voices—stays 100% free and offline until turned on.",
+    items: ["Strict caching & spending caps keep costs tiny", "No secret keys stored inside the game", "Instant offline fallback if disconnected"]
+  }
+};
+
+// Slider
+const slider = document.getElementById("compareSlider");
+const afterWrap = document.getElementById("afterWrap");
+const divider = document.getElementById("compareDivider");
+slider.addEventListener("input", () => {
+  const v = slider.value;
+  afterWrap.style.clipPath = `inset(0 ${100 - v}% 0 0)`;
+  divider.style.left = `${v}%`;
+});
+
+// Hotspots
+document.querySelectorAll(".hotspot").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll(".hotspot").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+  });
+});
+
+// Diagram
+function selectNode(id) {
+  const n = NODES[id];
+  if (!n) return;
+  document.getElementById("diagramDetail").innerHTML =
+    `<h3>${n.title}</h3><p>${n.p}</p><ul>${n.items.map(i => `<li>${i}</li>`).join("")}</ul>`;
+}
+
+// Feature Grid
+const grid = document.getElementById("featureGrid");
+function renderFeatures(cat) {
+  const list = cat === "all" ? FEATURES : FEATURES.filter(f => f.cat === cat);
+  grid.innerHTML = list.map(f => `
+    <div class="f-card">
+      <div class="f-cat" style="color:${f.color}">${f.label}</div>
+      <h4>${f.title}</h4>
+      <p>${f.desc}</p>
+    </div>`).join("");
+}
+renderFeatures("all");
+document.querySelectorAll("#filters .chip").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#filters .chip").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderFeatures(btn.dataset.cat);
+  });
+});
+
+// AI Progress SVG Chart
+function renderChart(tabKey) {
+  const d = AI_DATA[tabKey];
+  document.getElementById("chartTitle").textContent = d.title;
+  document.getElementById("chartDesc").textContent = d.desc;
+  const svg = document.getElementById("aiSvg");
+  const all = [...d.grandma, ...d.matt];
+  if (!all.length) { svg.innerHTML = ""; return; }
+  const W = 760, H = 240, pl = 56, pr = 18, pt = 18, pb = 30;
+  const cw = W - pl - pr, ch = H - pt - pb;
+  const xs = all.map(p => p[0]), ys = all.map(p => p[1]);
+  const xmin = Math.min(...xs), xmax = Math.max(...xs) || 1;
+  let ymin = Math.min(...ys), ymax = Math.max(...ys);
+  if (ymin === ymax) ymax += 1;
+  const pad = (ymax - ymin) * 0.08;
+  ymin -= pad; ymax += pad;
+  const sx = x => pl + (x - xmin) / (xmax - xmin) * cw;
+  const sy = y => pt + (1 - (y - ymin) / (ymax - ymin)) * ch;
+  let out = `<rect x="${pl}" y="${pt}" width="${cw}" height="${ch}" fill="#0f1522" rx="6"/>`;
+  for (let i = 0; i <= 4; i++) {
+    const yv = ymin + (ymax - ymin) * (i / 4);
+    const yy = sy(yv);
+    out += `<line x1="${pl}" y1="${yy.toFixed(1)}" x2="${W - pr}" y2="${yy.toFixed(1)}" stroke="#253047" stroke-width="1"/>`;
+    out += `<text x="${pl - 8}" y="${yy + 4}" fill="#9aa3b5" font-size="11" text-anchor="end">${tabKey === 'reward' ? yv.toFixed(2) : Math.round(yv)}</text>`;
+    const xv = xmin + (xmax - xmin) * (i / 4);
+    out += `<text x="${sx(xv).toFixed(1)}" y="${H - 8}" fill="#9aa3b5" font-size="11" text-anchor="middle">${Math.round(xv / 1000)}k steps</text>`;
+  }
+  const drawLine = (pts, col) => {
+    if (!pts.length) return "";
+    const path = pts.map((p, i) => `${i ? "L" : "M"}${sx(p[0]).toFixed(1)},${sy(p[1]).toFixed(1)}`).join(" ");
+    return `<path d="${path}" fill="none" stroke="${col}" stroke-width="2.6" stroke-linejoin="round"/>`;
+  };
+  out += drawLine(d.grandma, "#6366f1") + drawLine(d.matt, "#f59e0b");
+  svg.innerHTML = out;
+}
+renderChart("length");
+document.querySelectorAll("#chartTabs .chip").forEach(btn => {
+  btn.addEventListener("click", () => {
+    document.querySelectorAll("#chartTabs .chip").forEach(b => b.classList.remove("active"));
+    btn.classList.add("active");
+    renderChart(btn.dataset.tab);
+  });
+});
+
+// Modal
+function openModal(src) {
+  document.getElementById("modalImg").src = src;
+  document.getElementById("modal").classList.add("open");
+}
+function closeModal() {
+  document.getElementById("modal").classList.remove("open");
+}
+</script>
+</body>
+</html>

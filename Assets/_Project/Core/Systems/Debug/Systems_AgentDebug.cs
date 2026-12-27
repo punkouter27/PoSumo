@@ -217,16 +217,9 @@ namespace PoSumo
             ApplyVisibility();
         }
 
-        /// Shows or hides the engine overlay and closes this panel on the way, so
-        /// the two diagnostics are never stacked on top of each other.
+        /// Legacy perf-HUD bridge retired during cleanup.
         private void ToggleEngineOverlay()
         {
-            Systems_PerfHud perf = FindAnyObjectByType<Systems_PerfHud>();
-            if (perf == null)
-            {
-                return;
-            }
-            perf.Toggle();
             s_visible = false;
             ApplyVisibility();
         }
@@ -319,24 +312,6 @@ namespace PoSumo
             }
 
             content.Add(Systems_UiKit.Divider());
-
-            // The way through to Systems_PerfHud, which used to own the bottom-left
-            // corner and now has no button of its own. It only exists in the Editor
-            // and in development builds, so the row is built only when one is there
-            // — a control that silently does nothing on a release phone is worse
-            // than an absent one.
-            //
-            // Looked up rather than injected: this panel is attached from the
-            // manager's Start and the perf HUD is a sibling companion whose own
-            // Start has not necessarily run yet, so the reference is resolved on
-            // press instead of now.
-            if (FindAnyObjectByType<Systems_PerfHud>() != null)
-            {
-                Button engine = Systems_UiKit.QuietButton("ENGINE: frame time, GC, draw calls",
-                                                          ToggleEngineOverlay);
-                engine.style.marginBottom = Systems_UiKit.SPACE_2;
-                content.Add(engine);
-            }
 
             Label hint = Systems_UiKit.Text("Tap the green telemetry line or press F3 to close.",
                                             Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow);

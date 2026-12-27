@@ -10,30 +10,6 @@ namespace PoSumo.Tests.EditMode
     public sealed class PluginsAndFeaturesTests
     {
         [Test]
-        public void BurstModalImpactJob_SynthesizesBoundedSamples()
-        {
-            float[] samples = Systems_BurstAudioJobs.SynthesizeModalImpact(512, 22050f, 110f, 14f, 0.8f, 42u);
-            Assert.AreEqual(512, samples.Length);
-            float maxAbs = 0f;
-            for (int i = 0; i < samples.Length; i++)
-            {
-                Assert.IsFalse(float.IsNaN(samples[i]));
-                maxAbs = Mathf.Max(maxAbs, Mathf.Abs(samples[i]));
-            }
-            Assert.Greater(maxAbs, 0.1f);
-            Assert.LessOrEqual(maxAbs, 1.0f);
-        }
-
-        [Test]
-        public void BurstKineticEnergyJob_ComputesExactHalfMV2()
-        {
-            float[] masses = { 10f, 4f };
-            float2[] vels = { new float2(3f, 4f), new float2(0f, 2f) }; // 0.5*10*25 + 0.5*4*4 = 125 + 8 = 133 J
-            float ke = Systems_BurstAudioJobs.ComputeTotalKineticEnergy(masses, vels);
-            Assert.AreEqual(133f, ke, 0.01f);
-        }
-
-        [Test]
         public void SoftBodyDeformer_RespondsToImpactAndStaysBounded()
         {
             var go = new GameObject("SoftBodyTest");
@@ -64,32 +40,6 @@ namespace PoSumo.Tests.EditMode
 
                 float segLen = Vector2.Distance(strand.Pos[0], strand.Pos[1]);
                 Assert.AreEqual(0.1f, segLen, 0.025f);
-            }
-            finally
-            {
-                Object.DestroyImmediate(go);
-            }
-        }
-
-        [Test]
-        public void ReplayRecorder_CapturesFramesScrubsAndExportsJson()
-        {
-            var go = new GameObject("ReplayTest");
-            try
-            {
-                var rec = go.AddComponent<Systems_ReplayRecorder>();
-                rec.CaptureFrame(0.02f, null, null);
-                rec.CaptureFrame(0.04f, null, null);
-                rec.CaptureFrame(0.06f, null, null);
-
-                Assert.AreEqual(3, rec.RecordedFrames);
-                Assert.IsTrue(rec.HasReplay);
-                Assert.AreEqual(0.02f, rec.SampleNormalized(0f).SimTime, 0.001f);
-                Assert.AreEqual(0.06f, rec.SampleNormalized(1f).SimTime, 0.001f);
-
-                string json = rec.ExportJson(stride: 1);
-                StringAssert.Contains("\"schema\":\"posumo-replay/1\"", json);
-                StringAssert.Contains("\"frameCount\":3", json);
             }
             finally
             {

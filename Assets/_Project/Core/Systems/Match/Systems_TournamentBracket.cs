@@ -118,15 +118,7 @@ namespace PoSumo
         /// Replaces the ScrollView — the zero-scroll constraint (checklist #3)
         /// means every pane fits the viewport, and the overflow audit polices it.
         private const int TAB_BRACKET = 0;
-        /// The 2x4 GRID of the eight slots:
-        /// every seeded fighter as a tile in seed order, empty slots as BYE tiles.
-        /// Its own tab because the BRACKET pane has no height to spare (zero-scroll).
-        private const int TAB_GRID = 1;
-        private const int TAB_RECORD = 2;
-        private const int GRID_SIDE = 4;
-        private const int GRID_FACE = 56;
-        private readonly List<VisualElement> _gridTiles = new List<VisualElement>();
-        private VisualElement _paneGrid;
+        private const int TAB_RECORD = 1;
         private int _activeTab = TAB_BRACKET;
         private readonly List<Button> _tabButtons = new List<Button>();
         private VisualElement _paneHost;
@@ -147,17 +139,25 @@ namespace PoSumo
         private bool _settingsOpen;
         /// The fighter debug panel behind the telemetry stream; held so TAB can toggle it.
         private Systems_AgentDebug _agentDebug;
-        /// The footer's MENU > TACHIAI > FIGHT > RESULT strip (MENU lit here).
-        private readonly Label[] _stageCells = new Label[4];
         /// Promotion banner. Shown once, on the first Refresh after returning from
         /// a match that moved somebody up or down the banzuke. Lives on the
         /// BRACKET pane — that is where the player lands coming back from a bout.
         private Label _rankNews;
         private VisualElement _dragGhost;
         private Label _statusLabel;
+        private VisualElement _footer;
         private Button _actionButton;
-        private Button _resetButton;
         private Button _autoButton;
+        private Button _quickButton;
+        private VisualElement _quickScrim, _quickLayer;
+        private Label _quickFighterALabel, _quickFighterBLabel, _quickModeLabel, _quickSeedLabel;
+        private int _quickIdxA, _quickIdxB = 1;
+        private Systems_MatchMode.PlayMode _quickMode = Systems_MatchMode.PlayMode.AiVsAi;
+        private bool _quickFixedSeed;
+        private bool _quickOpen;
+        private VisualElement _onboardScrim, _onboardLayer;
+        private bool _onboardOpen;
+        private const string ONBOARDING_PREF_KEY = "posumo.onboarding.seen";
         private Label _hint;
         /// The seeding hint, shown only while the draw is editable.
         private VisualElement _seedingGroup;
@@ -286,8 +286,7 @@ namespace PoSumo
             screen.Add(tabRow);
             // Added in tab-id order: SelectTab indexes the buttons by id.
             AddTab(tabRow, TAB_BRACKET, "BRACKET");
-            AddTab(tabRow, TAB_GRID, "GRID");
-            AddTab(tabRow, TAB_RECORD, "RECORD");
+            AddTab(tabRow, TAB_RECORD, "RECORDS");
 
             _paneHost = Systems_UiKit.Column();
             _paneHost.style.flexGrow = 1;
@@ -351,7 +350,6 @@ namespace PoSumo
             // the 4:3 panel does not have. The promotion banner sits at the top
             // so a player returning from a bout sees it without switching panes.
             _paneBracket = MakePane();
-            _paneGrid = MakePane();
             _paneRecord = MakePane();
             _content = _paneBracket;
             // The blocks of this pane SHARE its free height instead of stacking at
@@ -399,10 +397,7 @@ namespace PoSumo
 
             BuildSpotlight();
 
-            // ---- Pane 2: GRID (2x4, the eight slots by seed) ------------------
-            BuildGrid();
-
-            // ---- Pane 3: RECORD (career/banzuke + rules) ------------------------
+            // ---- Pane 2: RECORDS (career/banzuke + rules) ----------------------
             //
             // The old inline CAREER button, the top-3 standings block and the
             // career overlay's ScrollView are all folded in here (screen merging,
@@ -439,6 +434,7 @@ namespace PoSumo
             // column once sat ~130px below the fold of a screen that otherwise
             // looked complete.
             var footer = new VisualElement();
+            _footer = footer;
             footer.style.paddingLeft = Systems_UiKit.SPACE_3;
             footer.style.paddingRight = Systems_UiKit.SPACE_3;
             // Clears the bottom chrome band — the DBG chip on the left and the
@@ -451,23 +447,20 @@ namespace PoSumo
                                        + Systems_UiKit.TOUCH_MIN + Systems_UiKit.SPACE_2;
             footer.style.flexShrink = 0;
 
-            // The state flow, MENU lit: the same strip the arena's bottom sheet
-            // carries (Systems_HudSheet), so MENU > TACHIAI > FIGHT > RESULT reads
-            // as one path across both screens.
-            footer.Add(Systems_HudSheet.BuildStrip(_stageCells));
-            Systems_HudSheet.Paint(_stageCells, Systems_HudSheet.STAGE_MENU);
-
+            // Streamlined footer: no stage breadcrumb strip; optional RESUME banner
+            // sits above a clean 2-button row (START | QUICK).
             _statusLabel = Systems_UiKit.Text("", Systems_UiKit.FONT_LEAD, Systems_UiKit.Gold);
             _statusLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _statusLabel.style.whiteSpace = WhiteSpace.Normal;
             _statusLabel.style.marginTop = Systems_UiKit.SPACE_2;
             footer.Add(_statusLabel);
 
-            // ONE ROW, not a stack (density, checklist #2): the primary action
-            // shares the row with whichever secondary is up. RESHUFFLE (seeding
-            // only) and AUTO (running only) are display-gated to be mutually
-            // exclusive in Refresh, so the row holds 1, never 3 — and the footer
-            // came down by one full control (~64pt) at every aspect.
+            _resumeButton = Systems_UiKit.GhostButton("RESUME SAVED BRACKET", OnResume);
+            _resumeButton.style.marginTop = Systems_UiKit.SPACE_1;
+            _resumeButton.style.color = Systems_UiKit.Gold;
+            _resumeButton.style.minHeight = 38;
+            footer.Add(_resumeButton);
+
             var buttonRow = Systems_UiKit.Row();
             buttonRow.style.marginTop = Systems_UiKit.SPACE_2;
             footer.Add(buttonRow);
@@ -477,46 +470,18 @@ namespace PoSumo
             _actionButton.style.flexBasis = 0;
             buttonRow.Add(_actionButton);
 
-            // Only offered while the draw is still editable. It was previously
-            // always visible, which made it both redundant and dangerous: on a
-            // finished bracket it did exactly what NEW TOURNAMENT does (OnAction
-            // forwards to OnReset when complete), and between two matches of a
-            // running bracket — this screen is shown for _betweenMatchSeconds
-            // after every bout — one tap silently destroyed the tournament in
-            // progress with no confirmation.
-            // RESEED (was RESHUFFLE): the draw is seeded by rating now, so this
-            // puts it back on the rating chart after any drag-swaps.
-            _resetButton = Systems_UiKit.GhostButton("RESEED", OnReset);
-            _resetButton.style.flexGrow = 1;
-            _resetButton.style.flexBasis = 0;
-            _resetButton.style.marginLeft = Systems_UiKit.SPACE_1;
-
-            // RESUME sits between the two, and only while a saved bracket is on
-            // offer. It is the one state in which this row holds three controls,
-            // so the primary's caption shortens to START NEW while it is up (see
-            // Refresh) — "START TOURNAMENT" does not fit a third of the row.
-            _resumeButton = Systems_UiKit.GhostButton("RESUME", OnResume);
-            _resumeButton.style.flexGrow = 1;
-            _resumeButton.style.flexBasis = 0;
-            _resumeButton.style.marginLeft = Systems_UiKit.SPACE_1;
-            _resumeButton.style.color = Systems_UiKit.Gold;
-            buttonRow.Add(_resumeButton);
-            buttonRow.Add(_resetButton);
-
-            // Manual play has always existed — `_autoPlay` is a serialized field
-            // and the action button already reads "PLAY MATCH" when it is off —
-            // but there was no way to reach it without the Inspector. So a player
-            // who pressed START was committed to watching all seven bouts run
-            // themselves with no pause, no skip and no way back except QUIT MATCH
-            // from inside a bout. Shown only while a bracket is running, because
-            // that is the only time the distinction means anything. Compact label:
-            // the row splits ~190pt a side at 4:3 and FONT_LEAD, so the old
-            // two-clause caption would clip (status line still carries detail).
             _autoButton = Systems_UiKit.GhostButton("", ToggleAuto);
             _autoButton.style.flexGrow = 1;
             _autoButton.style.flexBasis = 0;
             _autoButton.style.marginLeft = Systems_UiKit.SPACE_1;
             buttonRow.Add(_autoButton);
+
+            _quickButton = Systems_UiKit.GhostButton("QUICK", ToggleQuickMatch);
+            _quickButton.style.flexGrow = 1;
+            _quickButton.style.flexBasis = 0;
+            _quickButton.style.marginLeft = Systems_UiKit.SPACE_1;
+            _quickButton.style.color = Systems_UiKit.Gold;
+            buttonRow.Add(_quickButton);
 
             screen.Add(footer);
 
@@ -545,12 +510,247 @@ namespace PoSumo
             // The settings sheet goes in just under it, built the same way: a
             // layer INSIDE this document, never a second UIDocument.
             VisualElement settingsSafe = BuildSettings();
+            VisualElement quickSafe = BuildQuickMatchModal();
+            VisualElement onboardSafe = BuildOnboardingModal();
             _promotionCeremony = new Systems_PromotionCeremony(_root);
 
-            Systems_SafeArea.Attach(transform, screen, _promotionCeremony.SafeAreaTarget, settingsSafe);
+            Systems_SafeArea.Attach(transform, screen, _promotionCeremony.SafeAreaTarget, settingsSafe, quickSafe, onboardSafe);
+
+            ApplyResponsiveBracketLayout(Screen.width, Screen.height);
 
             _root.RegisterCallback<PointerMoveEvent>(OnPointerMove);
             _root.RegisterCallback<PointerUpEvent>(OnPointerUp);
+
+            if (PlayerPrefs.GetInt(ONBOARDING_PREF_KEY, 0) == 0 && !Systems_TournamentState.Active)
+            {
+                ShowOnboarding(true);
+            }
+        }
+
+        private void ApplyResponsiveBracketLayout(float widthPx, float heightPx)
+        {
+            Systems_ResponsiveHudPolish.BreakpointSpec spec =
+                Systems_ResponsiveHudPolish.ResolveBreakpoint(widthPx, heightPx);
+            bool landscape = spec.Mode == Systems_ResponsiveHudPolish.LayoutMode.Landscape;
+            StyleLength maxW = landscape
+                ? new StyleLength(spec.MaxContentWidthPx)
+                : new StyleLength(StyleKeyword.None);
+
+            if (_paneHost != null)
+            {
+                _paneHost.style.width = Length.Percent(100);
+                _paneHost.style.alignSelf = Align.Center;
+                _paneHost.style.maxWidth = maxW;
+            }
+            if (_footer != null)
+            {
+                _footer.style.width = Length.Percent(100);
+                _footer.style.alignSelf = Align.Center;
+                _footer.style.maxWidth = maxW;
+            }
+        }
+
+        private VisualElement BuildQuickMatchModal()
+        {
+            _quickScrim = new VisualElement().Fill();
+            _quickScrim.style.backgroundColor = Systems_UiKit.Backdrop;
+            _quickScrim.style.display = DisplayStyle.None;
+            _quickScrim.RegisterCallback<PointerDownEvent>(_ => ToggleQuickMatch());
+            _root.Add(_quickScrim);
+
+            _quickLayer = new VisualElement().Fill().NoPick();
+            _quickLayer.style.display = DisplayStyle.None;
+            _root.Add(_quickLayer);
+
+            var gutter = new VisualElement().NoPick();
+            gutter.style.flexGrow = 1;
+            gutter.style.justifyContent = Justify.Center;
+            gutter.style.alignItems = Align.Center;
+            gutter.style.paddingLeft = Systems_UiKit.SPACE_4;
+            gutter.style.paddingRight = Systems_UiKit.SPACE_4;
+            _quickLayer.Add(gutter);
+
+            VisualElement card = Systems_UiKit.Card(
+                new Color(Systems_UiKit.Ink.r, Systems_UiKit.Ink.g, Systems_UiKit.Ink.b, 1f),
+                Systems_UiKit.RADIUS_LG);
+            card.style.width = Length.Percent(100);
+            card.style.maxWidth = 480;
+            card.Pad(Systems_UiKit.SPACE_4, Systems_UiKit.SPACE_4);
+
+            Label title = Systems_UiKit.Text("QUICK MATCH", Systems_UiKit.FONT_TITLE, Systems_UiKit.Gold, true);
+            title.style.unityTextAlign = TextAnchor.MiddleCenter;
+            card.Add(title);
+
+            _quickIdxA = 0;
+            _quickIdxB = _roster != null && _roster.Length > 1 ? 1 : 0;
+
+            card.Add(MakeQuickCycleRow("SIDE A", out _quickFighterALabel, () =>
+            {
+                if (_roster == null || _roster.Length == 0) return;
+                _quickIdxA = (_quickIdxA + 1) % _roster.Length;
+                RefreshQuickMatchLabels();
+            }));
+            card.Add(MakeQuickCycleRow("SIDE B", out _quickFighterBLabel, () =>
+            {
+                if (_roster == null || _roster.Length == 0) return;
+                _quickIdxB = (_quickIdxB + 1) % _roster.Length;
+                RefreshQuickMatchLabels();
+            }));
+            card.Add(MakeQuickCycleRow("MODE", out _quickModeLabel, () =>
+            {
+                _quickMode = (Systems_MatchMode.PlayMode)(((int)_quickMode + 1) % 3);
+                RefreshQuickMatchLabels();
+            }));
+            card.Add(MakeQuickCycleRow("SEED", out _quickSeedLabel, () =>
+            {
+                _quickFixedSeed = !_quickFixedSeed;
+                RefreshQuickMatchLabels();
+            }));
+
+            var btnRow = Systems_UiKit.Row();
+            btnRow.style.marginTop = Systems_UiKit.SPACE_3;
+            Button fight = Systems_UiKit.PrimaryButton("FIGHT", LaunchQuickMatch);
+            fight.style.flexGrow = 1;
+            fight.style.flexBasis = 0;
+            Button close = Systems_UiKit.GhostButton("CLOSE", ToggleQuickMatch);
+            close.style.flexGrow = 1;
+            close.style.flexBasis = 0;
+            close.style.marginLeft = Systems_UiKit.SPACE_2;
+            btnRow.Add(fight);
+            btnRow.Add(close);
+            card.Add(btnRow);
+
+            gutter.Add(card);
+            RefreshQuickMatchLabels();
+            return _quickLayer;
+        }
+
+        private static VisualElement MakeQuickCycleRow(string label, out Label valueLabel, System.Action onNext)
+        {
+            VisualElement row = Systems_UiKit.Row();
+            row.style.marginTop = Systems_UiKit.SPACE_2;
+            row.style.minHeight = Systems_UiKit.TOUCH_MIN;
+            Label cap = Systems_UiKit.Text(label, Systems_UiKit.FONT_SMALL, Systems_UiKit.TextMid, true);
+            cap.style.flexGrow = 1;
+            valueLabel = Systems_UiKit.Text("", Systems_UiKit.FONT_SMALL, Systems_UiKit.Gold, true);
+            valueLabel.style.marginRight = Systems_UiKit.SPACE_2;
+            Button next = Systems_UiKit.ChipButton("NEXT", onNext, 76);
+            row.Add(cap.NoPick());
+            row.Add(valueLabel.NoPick());
+            row.Add(next);
+            return row;
+        }
+
+        private void RefreshQuickMatchLabels()
+        {
+            if (_quickFighterALabel != null && _roster != null && _roster.Length > 0)
+            {
+                Agent_CharacterDefinition a = _roster[Mathf.Clamp(_quickIdxA, 0, _roster.Length - 1)];
+                _quickFighterALabel.text = a != null ? a.behaviorName.ToUpperInvariant() : "—";
+            }
+            if (_quickFighterBLabel != null && _roster != null && _roster.Length > 0)
+            {
+                Agent_CharacterDefinition b = _roster[Mathf.Clamp(_quickIdxB, 0, _roster.Length - 1)];
+                _quickFighterBLabel.text = b != null ? b.behaviorName.ToUpperInvariant() : "—";
+            }
+            if (_quickModeLabel != null)
+            {
+                _quickModeLabel.text = _quickMode == Systems_MatchMode.PlayMode.OnePlayer ? "1P v AI"
+                    : _quickMode == Systems_MatchMode.PlayMode.TwoPlayer ? "2P VERSUS"
+                    : "AI v AI";
+            }
+            if (_quickSeedLabel != null)
+            {
+                _quickSeedLabel.text = _quickFixedSeed ? "#42" : "RANDOM";
+            }
+        }
+
+        public void ToggleQuickMatch()
+        {
+            if (_quickLayer == null) return;
+            _quickOpen = !_quickOpen;
+            DisplayStyle ds = _quickOpen ? DisplayStyle.Flex : DisplayStyle.None;
+            _quickScrim.style.display = ds;
+            _quickLayer.style.display = ds;
+            if (_quickOpen)
+            {
+                RefreshQuickMatchLabels();
+                _quickScrim.FadeIn(Systems_UiKit.MOTION_FAST);
+            }
+        }
+
+        public void LaunchQuickMatch()
+        {
+            if (_roster == null || _roster.Length == 0) return;
+            Agent_CharacterDefinition a = _roster[Mathf.Clamp(_quickIdxA, 0, _roster.Length - 1)];
+            Agent_CharacterDefinition b = _roster[Mathf.Clamp(_quickIdxB, 0, _roster.Length - 1)];
+            int? seed = _quickFixedSeed ? 42 : UnityEngine.Random.Range(100, 99999);
+            Systems_MatchMode.StartQuickMatch(a, b, _quickMode, seed);
+            SceneManager.LoadScene(ARENA_SCENE);
+        }
+
+        private VisualElement BuildOnboardingModal()
+        {
+            _onboardScrim = new VisualElement().Fill();
+            _onboardScrim.style.backgroundColor = Systems_UiKit.Backdrop;
+            _onboardScrim.style.display = DisplayStyle.None;
+            _onboardScrim.RegisterCallback<PointerDownEvent>(_ => ShowOnboarding(false));
+            _root.Add(_onboardScrim);
+
+            _onboardLayer = new VisualElement().Fill().NoPick();
+            _onboardLayer.style.display = DisplayStyle.None;
+            _root.Add(_onboardLayer);
+
+            var gutter = new VisualElement().NoPick();
+            gutter.style.flexGrow = 1;
+            gutter.style.justifyContent = Justify.Center;
+            gutter.style.alignItems = Align.Center;
+            gutter.style.paddingLeft = Systems_UiKit.SPACE_4;
+            gutter.style.paddingRight = Systems_UiKit.SPACE_4;
+            _onboardLayer.Add(gutter);
+
+            VisualElement card = Systems_UiKit.Card(
+                new Color(Systems_UiKit.Ink.r, Systems_UiKit.Ink.g, Systems_UiKit.Ink.b, 1f),
+                Systems_UiKit.RADIUS_LG);
+            card.style.width = Length.Percent(100);
+            card.style.maxWidth = 460;
+            card.Pad(Systems_UiKit.SPACE_4, Systems_UiKit.SPACE_4);
+
+            Label h = Systems_UiKit.Text("HOW POSUMO WORKS", Systems_UiKit.FONT_TITLE, Systems_UiKit.Gold, true);
+            h.style.unityTextAlign = TextAnchor.MiddleCenter;
+            card.Add(h);
+
+            Label body = Systems_UiKit.Text(
+                "• Drag any fighter on BRACKET to swap seeds.\n" +
+                "• Press START to watch the 8-fighter AI bracket, or QUICK for AI / 1P / 2P exhibition.\n" +
+                "• 1P Controls: A/D lean, W drive, S brace, Space shove, E throw (touch pad on mobile).\n" +
+                "• 2P Controls: Arrows + Enter/RCtrl shove, RShift throw.\n" +
+                "• Hotkeys: F3 Debug · F4 X-Ray · F7 Inspector · Tab Diag.",
+                Systems_UiKit.FONT_SMALL, Systems_UiKit.TextHi);
+            body.style.whiteSpace = WhiteSpace.Normal;
+            body.style.marginTop = Systems_UiKit.SPACE_2;
+            card.Add(body.NoPick());
+
+            Button gotIt = Systems_UiKit.PrimaryButton("GOT IT", () => ShowOnboarding(false));
+            gotIt.style.marginTop = Systems_UiKit.SPACE_3;
+            card.Add(gotIt);
+
+            gutter.Add(card);
+            return _onboardLayer;
+        }
+
+        public void ShowOnboarding(bool show)
+        {
+            if (_onboardLayer == null) return;
+            _onboardOpen = show;
+            DisplayStyle ds = show ? DisplayStyle.Flex : DisplayStyle.None;
+            _onboardScrim.style.display = ds;
+            _onboardLayer.style.display = ds;
+            if (!show)
+            {
+                PlayerPrefs.SetInt(ONBOARDING_PREF_KEY, 1);
+                PlayerPrefs.Save();
+            }
         }
 
         /// The settings bottom sheet, as two sibling layers on `_root`: a full-bleed
@@ -596,6 +796,16 @@ namespace PoSumo
             // The same switch the footer's AUTO button flips while a bracket is
             // running; here it can be set BEFORE pressing START as well.
             _settings.AddGameplayToggle("PLAY MATCHES AUTOMATICALLY", () => _autoPlay, ToggleAuto);
+            _settings.AddGameplayAction("RESEED BRACKET", "RESEED", () =>
+            {
+                if (!BracketLocked) OnReset();
+                if (_settingsOpen) ToggleSettings();
+            });
+            _settings.AddGameplayAction("CONTROLS & HELP", "SHOW", () =>
+            {
+                if (_settingsOpen) ToggleSettings();
+                ShowOnboarding(true);
+            });
             if (_agentDebug != null)
             {
                 _settings.AddDisplayAction("FIGHTER DEBUG (TAB KEY)", "OPEN", OpenDebugFromSettings);
@@ -715,7 +925,7 @@ namespace PoSumo
         /// Systems_CareerScreen's own `_expandedFighter`).
         private void SelectTab(int tab)
         {
-            if (tab != TAB_BRACKET && tab != TAB_GRID && tab != TAB_RECORD)
+            if (tab != TAB_BRACKET && tab != TAB_RECORD)
             {
                 return;
             }
@@ -723,10 +933,6 @@ namespace PoSumo
             if (_paneBracket != null)
             {
                 _paneBracket.style.display = tab == TAB_BRACKET ? DisplayStyle.Flex : DisplayStyle.None;
-            }
-            if (_paneGrid != null)
-            {
-                _paneGrid.style.display = tab == TAB_GRID ? DisplayStyle.Flex : DisplayStyle.None;
             }
             if (_paneRecord != null)
             {

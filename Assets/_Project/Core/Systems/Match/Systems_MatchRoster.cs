@@ -21,11 +21,14 @@ namespace PoSumo
 
         private void Awake()
         {
-            // A tournament match overrides the scene's own roster, so SCN_SUMO
-            // serves both the bracket and standalone exhibition play.
+            // A tournament match overrides the scene's own roster; a Quick Match
+            // picker launch overrides it when no tournament is active.
             bool tournament = Systems_TournamentState.Active;
-            Agent_CharacterDefinition slotA = tournament ? Systems_TournamentState.CurrentA : _characterA;
-            Agent_CharacterDefinition slotB = tournament ? Systems_TournamentState.CurrentB : _characterB;
+            bool quick = !tournament && Systems_MatchMode.QuickMatchActive;
+            Agent_CharacterDefinition slotA = tournament ? Systems_TournamentState.CurrentA
+                : (quick && Systems_MatchMode.QuickFighterA != null ? Systems_MatchMode.QuickFighterA : _characterA);
+            Agent_CharacterDefinition slotB = tournament ? Systems_TournamentState.CurrentB
+                : (quick && Systems_MatchMode.QuickFighterB != null ? Systems_MatchMode.QuickFighterB : _characterB);
 
             // A MIRROR match: both sides drew the same character asset.
             //

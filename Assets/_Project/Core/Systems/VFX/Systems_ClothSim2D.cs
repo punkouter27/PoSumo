@@ -43,11 +43,89 @@ namespace PoSumo
         [Range(0.90f, 0.999f)] public float damping = 0.975f;
         public int constraintIterations = 5;
 
+        public sealed class ClothApronMesh
+        {
+            public readonly int Cols = 4;
+            public readonly int Rows = 5;
+            public readonly Vector2[] Pos;
+            public readonly Vector2[] PrevPos;
+            public readonly Vector3[] Verts;
+            public readonly Mesh Mesh;
+            public readonly MeshRenderer Renderer;
+            public readonly Transform Anchor;
+            public readonly Agent_BipedBody OwnerBody;
+            public readonly float ColSpacing;
+            public readonly float RowSpacing;
+
+            public ClothApronMesh(string name, Transform parent, Transform anchor, Agent_BipedBody owner, Material mat, Color color, int sortingOrder)
+            {
+                Anchor = anchor;
+                OwnerBody = owner;
+                ColSpacing = 0.068f * (owner != null ? Mathf.Clamp(owner.widthScale, 0.8f, 1.35f) : 1f);
+                RowSpacing = 0.068f;
+                int count = Cols * Rows;
+                Pos = new Vector2[count];
+                PrevPos = new Vector2[count];
+                Verts = new Vector3[count];
+                var uvs = new Vector2[count];
+                var tris = new int[(Cols - 1) * (Rows - 1) * 6];
+
+                Vector2 origin = anchor != null ? (Vector2)anchor.position : Vector2.zero;
+                for (int r = 0; r < Rows; r++)
+                {
+                    for (int c = 0; c < Cols; c++)
+                    {
+                        int idx = r * Cols + c;
+                        float ox = (c - (Cols - 1) * 0.5f) * ColSpacing;
+                        float oy = -r * RowSpacing - 0.04f;
+                        Pos[idx] = origin + new Vector2(ox, oy);
+                        PrevPos[idx] = Pos[idx];
+                        uvs[idx] = new Vector2(c / (float)(Cols - 1), r / (float)(Rows - 1));
+                    }
+                }
+
+                int ti = 0;
+                for (int r = 0; r < Rows - 1; r++)
+                {
+                    for (int c = 0; c < Cols - 1; c++)
+                    {
+                        int a = r * Cols + c;
+                        int b = a + 1;
+                        int d = a + Cols;
+                        int e = d + 1;
+                        tris[ti++] = a;
+                        tris[ti++] = d;
+                        tris[ti++] = b;
+                        tris[ti++] = b;
+                        tris[ti++] = d;
+                        tris[ti++] = e;
+                    }
+                }
+
+                var go = new GameObject(name);
+                go.transform.SetParent(parent, false);
+                var mf = go.AddComponent<MeshFilter>();
+                Renderer = go.AddComponent<MeshRenderer>();
+                Mesh = new Mesh { name = $"PoSumo_{name}" };
+                Mesh.MarkDynamic();
+                Mesh.vertices = Verts;
+                Mesh.uv = uvs;
+                Mesh.triangles = tris;
+                mf.sharedMesh = Mesh;
+
+                var apronMat = new Material(mat) { color = color };
+                Renderer.sharedMaterial = apronMat;
+                Renderer.sortingOrder = sortingOrder;
+            }
+        }
+
         private readonly List<ClothStrand> _strands = new List<ClothStrand>();
+        private readonly List<ClothApronMesh> _aprons = new List<ClothApronMesh>();
         private Systems_GameMatchManager _manager;
         private Material _clothMat;
 
         public int StrandCount => _strands.Count;
+        public int TriangulatedApronCount => _aprons.Count;
 
         private void OnEnable() => Sensor_Impact.AnyImpact += OnImpact;
 
@@ -86,6 +164,96 @@ namespace PoSumo
             {
                 Vector2 offset = new Vector2(i * 0.065f, -0.08f);
                 AddStrand($"Sagari_{fighter.behaviorName}_{i + 1}", 5, 0.065f, 0.036f, c, body.Torso.transform, offset, 7, body);
+            }
+            AddApron($"MawashiApron_{fighter.behaviorName}", body.Torso.transform, body,
+                new Color(c.r * 0.85f, c.g * 0.85f, c.b * 0.85f, 0.92f), 4);
+        }
+
+        public ClothApronMesh AddApron(string goName, Transform anchor, Agent_BipedBody owner, Color color, int sortingOrder)
+        {
+            if (_clothMat == null)
+            {
+                Shader sh = Shader.Find("Sprites/Default");
+                _clothMat = new Material(sh != null ? sh : Shader.Find("Universal Render Pipeline/2D/Sprite-Unlit-Default"));
+            }
+            var apron = new ClothApronMesh(goName, transform, anchor, owner, _clothMat, color, sortingOrder);
+            _aprons.Add(apron);
+            return apron;
+        }
+
+        public void StepAprons(float dt, float time)
+        {
+            float clampedDt = Mathf.Clamp(dt, 0.001f, 0.033f);
+            float dtSq = clampedDt * clampedDt;
+
+            for (int a = 0; a < _aprons.Count; a++)
+            {
+                ClothApronMesh apron = _aprons[a];
+                Vector2 rootCenter = apron.Anchor != null ? (Vector2)apron.Anchor.position : Vector2.zero;
+                Vector2 wind = new Vector2(Mathf.Sin(time * 2.1f + a * 1.3f) * 0.95f, 0f);
+
+                for (int r = 0; r < apron.Rows; r++)
+                {
+                    for (int c = 0; c < apron.Cols; c++)
+                    {
+                        int idx = r * apron.Cols + c;
+                        if (r == 0)
+                        {
+                            float ox = (c - (apron.Cols - 1) * 0.5f) * apron.ColSpacing;
+                            apron.Pos[idx] = rootCenter + new Vector2(ox, -0.05f);
+                            apron.PrevPos[idx] = apron.Pos[idx];
+                            continue;
+                        }
+                        Vector2 curr = apron.Pos[idx];
+                        Vector2 vel = (curr - apron.PrevPos[idx]) * damping;
+                        apron.PrevPos[idx] = curr;
+                        apron.Pos[idx] = curr + vel + (gravity + wind) * dtSq;
+                    }
+                }
+
+                for (int iter = 0; iter < constraintIterations; iter++)
+                {
+                    for (int r = 0; r < apron.Rows; r++)
+                    {
+                        for (int c = 0; c < apron.Cols; c++)
+                        {
+                            int idx = r * apron.Cols + c;
+                            if (c < apron.Cols - 1)
+                            {
+                                SolveDistance(apron.Pos, idx, idx + 1, apron.ColSpacing, r == 0, r == 0);
+                            }
+                            if (r < apron.Rows - 1)
+                            {
+                                SolveDistance(apron.Pos, idx, idx + apron.Cols, apron.RowSpacing, r == 0, false);
+                            }
+                        }
+                    }
+                }
+
+                for (int i = 0; i < apron.Pos.Length; i++)
+                {
+                    Vector3 lp = transform.InverseTransformPoint(apron.Pos[i]);
+                    lp.z = -0.014f;
+                    apron.Verts[i] = lp;
+                }
+                apron.Mesh.vertices = apron.Verts;
+                apron.Mesh.RecalculateBounds();
+            }
+        }
+
+        private static void SolveDistance(Vector2[] pos, int i, int j, float restLen, bool pinI, bool pinJ)
+        {
+            Vector2 delta = pos[j] - pos[i];
+            float dist = delta.magnitude;
+            if (dist < 1e-5f) return;
+            float diff = (dist - restLen) / dist;
+            if (pinI && pinJ) return;
+            if (pinI) pos[j] -= delta * diff;
+            else if (pinJ) pos[i] += delta * diff;
+            else
+            {
+                pos[i] += delta * (0.5f * diff);
+                pos[j] -= delta * (0.5f * diff);
             }
         }
 
@@ -246,10 +414,21 @@ namespace PoSumo
             }
         }
 
-        private void LateUpdate() => StepCloth(Time.deltaTime, Time.time);
+        private void LateUpdate()
+        {
+            StepCloth(Time.deltaTime, Time.time);
+            StepAprons(Time.deltaTime, Time.time);
+        }
 
         private void OnDestroy()
         {
+            for (int i = 0; i < _aprons.Count; i++)
+            {
+                if (_aprons[i].Mesh != null) Destroy(_aprons[i].Mesh);
+                if (_aprons[i].Renderer != null && _aprons[i].Renderer.sharedMaterial != null)
+                    Destroy(_aprons[i].Renderer.sharedMaterial);
+            }
+            _aprons.Clear();
             if (_clothMat != null) Destroy(_clothMat);
         }
     }

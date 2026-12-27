@@ -13,6 +13,7 @@ namespace PoSumo
         private static readonly int FluidStepId = Shader.PropertyToID("_FluidStep");
         private static readonly int ImpulseAId = Shader.PropertyToID("_ImpulseA");
         private static readonly int ImpulseBId = Shader.PropertyToID("_ImpulseB");
+        private Vector4 _pendingFluidBurst;
 
         private RenderTexture _clayA, _clayB;
         private RenderTexture _fluidA, _fluidB;
@@ -112,6 +113,13 @@ namespace PoSumo
             float u = Mathf.InverseLerp(_arenaCenterX - _halfWidth, _arenaCenterX + _halfWidth, pt.x);
             StampClay(u, 0.5f, 0.028f, 0.42f, Mathf.Clamp01(speed / 9f) * 0.45f);
             if (speed > 3.0f) EmitGrit(pt, 6);
+            if (speed > 3.5f)
+            {
+                float fu = Mathf.InverseLerp(_arenaCenterX - _halfWidth * 1.2f, _arenaCenterX + _halfWidth * 1.2f, pt.x);
+                float fv = Mathf.InverseLerp(_groundY, _groundY + 4.2f, pt.y);
+                Vector2 dir = collision.GetContact(0).normal * Mathf.Clamp(speed * 0.14f, 0.25f, 1.0f);
+                _pendingFluidBurst = new Vector4(fu, fv, dir.x, Mathf.Abs(dir.y) + 0.35f);
+            }
         }
 
         private void LateUpdate()
@@ -122,10 +130,15 @@ namespace PoSumo
             StampFoot(_bodyA);
             StampFoot(_bodyB);
 
-            // Advect 2D arena dust/haze field driven by both fighters' velocities.
+            // Advect 2D arena dust/haze field driven by both fighters' velocities + impact bursts.
             Vector4 impA = ComputeFluidImpulse(_bodyA);
             Vector4 impB = ComputeFluidImpulse(_bodyB);
-            _fluidMat.SetVector(FluidStepId, new Vector4(Mathf.Min(0.05f, Time.deltaTime), 0.94f, 0.965f, 0.14f));
+            if (_pendingFluidBurst.z != 0f || _pendingFluidBurst.w != 0f)
+            {
+                impB = _pendingFluidBurst;
+                _pendingFluidBurst = Vector4.zero;
+            }
+            _fluidMat.SetVector(FluidStepId, new Vector4(Mathf.Min(0.05f, Time.deltaTime), 0.94f, 0.968f, 0.22f));
             _fluidMat.SetVector(ImpulseAId, impA);
             _fluidMat.SetVector(ImpulseBId, impB);
             Graphics.Blit(_fluidA, _fluidB, _fluidMat, 1);

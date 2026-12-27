@@ -78,6 +78,120 @@ namespace PoSumo.Tests
             Assert.IsTrue(File.Exists(Path.Combine(outDir, "arena_450x800.png")));
         }
 
+        [UnityTest]
+        public IEnumerator CaptureAnimatedBoutSequences()
+        {
+            string gifDir = Environment.GetEnvironmentVariable("POSUMO_GIF_DIR");
+            if (string.IsNullOrEmpty(gifDir))
+            {
+                Assert.Pass("POSUMO_GIF_DIR not set; skipping animated GIF sequence capture.");
+                yield break;
+            }
+
+            string boutDir = Path.Combine(gifDir, "bout_frames");
+            string xrayDir = Path.Combine(gifDir, "xray_frames");
+            Directory.CreateDirectory(boutDir);
+            Directory.CreateDirectory(xrayDir);
+
+            yield return SceneManager.LoadSceneAsync(ARENA, LoadSceneMode.Single);
+            yield return null;
+
+            foreach (Systems_CareerRecorder recorder in UnityEngine.Object.FindObjectsByType<Systems_CareerRecorder>())
+            {
+                UnityEngine.Object.DestroyImmediate(recorder.gameObject);
+            }
+
+            float deadline = Time.realtimeSinceStartup + 60f;
+            while (Time.realtimeSinceStartup < deadline)
+            {
+                Agent_Biped[] fighters = UnityEngine.Object.FindObjectsByType<Agent_Biped>();
+                if (fighters.Length >= 2 && Array.TrueForAll(fighters, IsBuilt)) break;
+                yield return null;
+            }
+
+            Systems_GameMatchManager mgr = UnityEngine.Object.FindAnyObjectByType<Systems_GameMatchManager>();
+            float liveDeadline = Time.realtimeSinceStartup + 6f;
+            while (mgr != null && !mgr.ScoringLive && Time.realtimeSinceStartup < liveDeadline)
+            {
+                yield return null;
+            }
+            for (int f = 0; f < 18; f++) yield return null;
+
+            Systems_TachiaiCeremony ceremony = UnityEngine.Object.FindAnyObjectByType<Systems_TachiaiCeremony>();
+            if (ceremony != null)
+            {
+                var ensureMethod = typeof(Systems_TachiaiCeremony).GetMethod(
+                    "EnsureGyojiAndSalt",
+                    System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                if (ensureMethod != null) ensureMethod.Invoke(ceremony, null);
+            }
+
+            Camera cam = Camera.main;
+            Assert.IsNotNull(cam, "Camera.main must exist in SCN_SUMO");
+
+            // Sequence A: 30 live action frames @ 800x450
+            yield return CaptureSequence(cam, 800, 450, 30, 3, boutDir);
+
+            // Crisp full-resolution reference shot for annotation
+            yield return CaptureCamera(cam, 1600, 900, Path.Combine(gifDir, "raw_landscape_1600x900.png"));
+
+            // Sequence B: 24 Biomechanics X-Ray frames @ 720x480 with force arrows & balance lines visible
+            var xrayProp = typeof(Systems_BiomechXRay).GetProperty(
+                "Visible",
+                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public);
+            var setVis = xrayProp != null ? xrayProp.GetSetMethod(true) : null;
+            if (setVis != null) setVis.Invoke(null, new object[] { true });
+
+            try
+            {
+                yield return CaptureSequence(cam, 720, 480, 24, 3, xrayDir);
+            }
+            finally
+            {
+                if (setVis != null) setVis.Invoke(null, new object[] { false });
+            }
+
+            Assert.IsTrue(File.Exists(Path.Combine(boutDir, "frame_00.png")));
+            Assert.IsTrue(File.Exists(Path.Combine(xrayDir, "frame_00.png")));
+            Assert.IsTrue(File.Exists(Path.Combine(gifDir, "raw_landscape_1600x900.png")));
+        }
+
+        private static IEnumerator CaptureSequence(Camera cam, int width, int height, int frameCount, int stepFrames, string outDir)
+        {
+            var rt = new RenderTexture(width, height, 24, RenderTextureFormat.ARGB32);
+            var tex = new Texture2D(width, height, TextureFormat.RGB24, false);
+            RenderTexture prevActive = RenderTexture.active;
+            RenderTexture prevTarget = cam.targetTexture;
+            Rect prevRect = cam.rect;
+
+            try
+            {
+                cam.rect = new Rect(0f, 0f, 1f, 1f);
+                cam.targetTexture = rt;
+                cam.aspect = width / (float)height;
+                for (int w = 0; w < 6; w++) yield return null;
+
+                for (int i = 0; i < frameCount; i++)
+                {
+                    for (int s = 0; s < stepFrames; s++) yield return null;
+                    cam.Render();
+                    RenderTexture.active = rt;
+                    tex.ReadPixels(new Rect(0, 0, width, height), 0, 0);
+                    tex.Apply();
+                    File.WriteAllBytes(Path.Combine(outDir, $"frame_{i:00}.png"), tex.EncodeToPNG());
+                }
+            }
+            finally
+            {
+                cam.targetTexture = prevTarget;
+                cam.rect = prevRect;
+                cam.ResetAspect();
+                RenderTexture.active = prevActive;
+                UnityEngine.Object.Destroy(rt);
+                UnityEngine.Object.Destroy(tex);
+            }
+        }
+
         private static bool IsBuilt(Agent_Biped fighter)
         {
             Agent_BipedBody body = fighter.GetComponent<Agent_BipedBody>();

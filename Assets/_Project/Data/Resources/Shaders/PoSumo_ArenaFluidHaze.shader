@@ -42,7 +42,9 @@ Shader "PoSumo/ArenaFluidHaze"
             half4 frag(Varyings i) : SV_Target
             {
                 half d = SAMPLE_TEXTURE2D(_MainTex, sampler_MainTex, i.uv).b;
-                return half4(_HazeColor.rgb, saturate(d * _HazeColor.a));
+                half3 incense = half3(0.76h, 0.80h, 0.90h);
+                half3 col = lerp(_HazeColor.rgb, incense, saturate(i.uv.y * 0.9h));
+                return half4(col, saturate(d * _HazeColor.a * 1.15h));
             }
             ENDHLSL
         }

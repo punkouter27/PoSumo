@@ -112,38 +112,6 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
-        public void CasterGrammar_ClassifiesKimariteAndRespectsCooldown()
-        {
-            var oshidashi = new Systems_CasterGrammar.FinishTelemetry(
-                ringOut: true, wasKnockout: false, winnerLungedRecently: true,
-                winnerSpeedTowardLoser: 3.1f, loserDownwardSpeed: 0.5f, rimMarginAtFinish: 0.2f);
-            Assert.AreEqual(Systems_CasterGrammar.KimariteKind.Oshidashi, Systems_CasterGrammar.ClassifyKimarite(in oshidashi));
-            Assert.AreEqual("MATT BY OSHIDASHI!", Systems_CasterGrammar.FormatFinishCall("Matt", in oshidashi));
-
-            var ko = new Systems_CasterGrammar.FinishTelemetry(
-                ringOut: false, wasKnockout: true, winnerLungedRecently: false,
-                winnerSpeedTowardLoser: 1.0f, loserDownwardSpeed: 2.0f, rimMarginAtFinish: 2.0f);
-            Assert.AreEqual(Systems_CasterGrammar.KimariteKind.Tsukiotoshi, Systems_CasterGrammar.ClassifyKimarite(in ko));
-
-            var go = new GameObject("CasterGrammarTest");
-            try
-            {
-                var caster = go.AddComponent<Systems_CasterGrammar>();
-                string first = caster.TryComposeCue("opening", "Matt", "Grandma", seed: 1, nowSeconds: 5f);
-                string blocked = caster.TryComposeCue("rim", "Matt", "Grandma", seed: 2, nowSeconds: 6f);
-                string second = caster.TryComposeCue("rim", "Matt", "Grandma", seed: 2, nowSeconds: 10f);
-
-                Assert.IsNotEmpty(first);
-                Assert.IsEmpty(blocked);
-                Assert.IsNotEmpty(second);
-            }
-            finally
-            {
-                Object.DestroyImmediate(go);
-            }
-        }
-
-        [Test]
         public void TacticalPlanner_ComputesCapturePointAndRingEscape()
         {
             var recovery = Systems_TacticalPlanner.ComputeRecoveryGoal(
@@ -240,38 +208,6 @@ namespace PoSumo.Tests.EditMode
             finally
             {
                 if (File.Exists(tmpPath)) File.Delete(tmpPath);
-            }
-        }
-
-        [Test]
-        public void BinaryActionLogger_MemoizesDigestsAndWritesValidPosbChunks()
-        {
-            bool changed1 = Systems_BinaryActionLogger.MemoizeContentDigest("diag_test", "{\"ok\":true}", out ulong h1);
-            bool changed2 = Systems_BinaryActionLogger.MemoizeContentDigest("diag_test", "{\"ok\":true}", out ulong h2);
-            bool changed3 = Systems_BinaryActionLogger.MemoizeContentDigest("diag_test", "{\"ok\":false}", out ulong h3);
-
-            Assert.IsTrue(changed1);
-            Assert.IsFalse(changed2);
-            Assert.IsTrue(changed3);
-            Assert.AreEqual(h1, h2);
-            Assert.AreNotEqual(h2, h3);
-
-            string tmpBin = Path.Combine(Path.GetTempPath(), "posumo_actions_test.posb");
-            try
-            {
-                var recs = new List<Systems_BinaryActionLogger.BinaryActionRecord>
-                {
-                    new Systems_BinaryActionLogger.BinaryActionRecord(3, 0.06f, -0.5f, 1.2f, 0.95f, 3.0f, 1.4f, 240, 0),
-                    new Systems_BinaryActionLogger.BinaryActionRecord(3, 0.06f, 0.9f, -0.8f, 0.92f, 2.6f, 1.4f, -160, 1),
-                };
-                int written = Systems_BinaryActionLogger.WriteBinaryChunkFile(tmpBin, recs);
-                Assert.AreEqual(2, written);
-                long expectedBytes = Systems_BinaryActionLogger.HEADER_BYTES + 2 * Systems_BinaryActionLogger.RECORD_BYTES;
-                Assert.AreEqual(expectedBytes, new FileInfo(tmpBin).Length);
-            }
-            finally
-            {
-                if (File.Exists(tmpBin)) File.Delete(tmpBin);
             }
         }
     }

@@ -4,18 +4,30 @@ using UnityEngine;
 
 namespace PoSumo
 {
-    /// Unity Inference Engine (Sentis) backend selector + live Policy Win-Odds & Action Saliency
-    /// tracker (item #15).
-    ///
-    /// Probes `SystemInfo.supportsComputeShaders` and platform capabilities to select the optimal
-    /// `BackendType` (`GPUCompute` on desktop GPUs when opted in, `CPU` on WebGL/mobile where
-    /// tiny 53->13 MLPs run fastest without GPU readback stalls), and continuously computes live
-    /// win-probability + dominant behavioral driver labels ("EDGE BRACE", "POWER DRIVE",
-    /// "RECOVERY", "CLINCH") from each fighter's live physical state. Read-only with respect to brains.
+    /// Unity Inference Engine (Sentis) backend selector + live Policy Win-Odds,
+    /// Action Saliency tracker, and zero-allocation decision tick-latency ring buffer
+    /// with WebGL frame-budget auto-degrade guard (items #12, #15).
     public sealed class Systems_InferenceBackend : MonoBehaviour
     {
+        private const int LATENCY_CAP = 64;
+        private const float FRAME_BUDGET_MS = 26f;
+        private const int SLOW_FRAMES_TO_DEGRADE = 60;
+
         public static BackendType RecommendedBackend { get; private set; } = BackendType.CPU;
         public static string ActiveBackendSummary { get; private set; } = "CPU";
+        public static long ExecutedDecisionCount { get; private set; }
+        public static long SkippedDecisionCount { get; private set; }
+        public static long BudgetExceededCount { get; private set; }
+        public static bool AutoDegradedQuality { get; private set; }
+        public static float LatencyP50Ms { get; private set; }
+        public static float LatencyP95Ms { get; private set; }
+        public static float LatencyMaxMs { get; private set; }
+
+        private static readonly float[] LatencyRing = new float[LATENCY_CAP];
+        private static readonly float[] LatencyScratch = new float[LATENCY_CAP];
+        private static int _latencyHead;
+        private static int _latencyCount;
+        private static int _slowFrameStreak;
 
         public struct SaliencySnapshot
         {
@@ -34,12 +46,84 @@ namespace PoSumo
         private Systems_GameMatchManager _manager;
         private Agent_BipedBody _bodyA;
         private Agent_BipedBody _bodyB;
+        private float _nextStatsRecompute;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetStatics()
         {
             RecommendedBackend = BackendType.CPU;
             ActiveBackendSummary = "CPU";
+            ExecutedDecisionCount = 0;
+            SkippedDecisionCount = 0;
+            BudgetExceededCount = 0;
+            AutoDegradedQuality = false;
+            LatencyP50Ms = 0f;
+            LatencyP95Ms = 0f;
+            LatencyMaxMs = 0f;
+            System.Array.Clear(LatencyRing, 0, LatencyRing.Length);
+            System.Array.Clear(LatencyScratch, 0, LatencyScratch.Length);
+            _latencyHead = 0;
+            _latencyCount = 0;
+            _slowFrameStreak = 0;
+        }
+
+        /// Returns true when a frozen/limp fighter can skip a redundant Sentis ONNX pass.
+        public static bool ShouldSkipInference(bool actionsEnabled, bool isLimp, float actionScale)
+        {
+            return !actionsEnabled || isLimp || actionScale <= 0.001f;
+        }
+
+        public static void RecordDecision(bool skipped)
+        {
+            if (skipped) SkippedDecisionCount++;
+            else ExecutedDecisionCount++;
+        }
+
+        /// Zero-allocation circular buffer sample for per-decision action/inference latency.
+        public static void RecordDecisionLatencyMs(float ms)
+        {
+            if (!float.IsFinite(ms) || ms < 0f) return;
+            LatencyRing[_latencyHead] = ms;
+            _latencyHead = (_latencyHead + 1) % LATENCY_CAP;
+            if (_latencyCount < LATENCY_CAP) _latencyCount++;
+            if (ms > LatencyMaxMs) LatencyMaxMs = ms;
+            if (ms > 4.0f) BudgetExceededCount++;
+        }
+
+        /// Computes p50 / p95 from the current ring buffer with zero heap allocation.
+        public static void RecomputeLatencyPercentiles()
+        {
+            int n = _latencyCount;
+            if (n <= 0)
+            {
+                LatencyP50Ms = 0f;
+                LatencyP95Ms = 0f;
+                return;
+            }
+            for (int i = 0; i < n; i++) LatencyScratch[i] = LatencyRing[i];
+            System.Array.Sort(LatencyScratch, 0, n);
+            LatencyP50Ms = LatencyScratch[Mathf.Clamp((n - 1) / 2, 0, n - 1)];
+            LatencyP95Ms = LatencyScratch[Mathf.Clamp(Mathf.CeilToInt((n - 1) * 0.95f), 0, n - 1)];
+        }
+
+        /// Automatic WebGL frame-budget guard: returns true the instant quality steps down.
+        public static bool EvaluateFrameBudgetGuard(float frameMs, bool isWebGl)
+        {
+            if (!isWebGl || AutoDegradedQuality) return false;
+            if (frameMs > FRAME_BUDGET_MS)
+            {
+                _slowFrameStreak++;
+                if (_slowFrameStreak >= SLOW_FRAMES_TO_DEGRADE)
+                {
+                    AutoDegradedQuality = true;
+                    return true;
+                }
+            }
+            else if (_slowFrameStreak > 0)
+            {
+                _slowFrameStreak = Mathf.Max(0, _slowFrameStreak - 2);
+            }
+            return false;
         }
 
         private void Awake()
@@ -65,6 +149,19 @@ namespace PoSumo
 
         private void LateUpdate()
         {
+            if (Time.unscaledTime >= _nextStatsRecompute)
+            {
+                _nextStatsRecompute = Time.unscaledTime + 0.35f;
+                RecomputeLatencyPercentiles();
+            }
+
+            float frameMs = Time.unscaledDeltaTime * 1000f;
+            if (EvaluateFrameBudgetGuard(frameMs, Application.platform == RuntimePlatform.WebGLPlayer)
+                && _manager != null)
+            {
+                _manager.RenderQuality = Systems_GameTuning.RenderQualityTier.Low;
+            }
+
             if (_manager == null || _bodyA == null || _bodyB == null) return;
             if (_bodyA.Torso == null || _bodyB.Torso == null) return;
 
@@ -97,8 +194,7 @@ namespace PoSumo
                 : InferenceDevice.Default;
         }
 
-        /// Evaluates logistic win-probability for Side A and human-readable motor-intent labels
-        /// for spectators and diagnostics.
+        /// Evaluates logistic win-probability for Side A and human-readable motor-intent labels.
         public static SaliencySnapshot EvaluatePolicySaliency(
             Agent_BipedBody bodyA,
             Agent_BipedBody bodyB,

@@ -26,24 +26,17 @@ namespace PoSumo
                               Systems_TournamentState.GetAdvancing(matchIndex), EMPTY_UNDECIDED, matchIndex);
             }
             HighlightCurrentBout();
-            RefreshGrid();
             RefreshBoutNews();
 
-            // The seeding controls only exist while seeding is possible. Left up,
-            // they invited a drag that BeginDrag then silently ignored — a palette
-            // and a "drag a fighter onto a slot" instruction that do nothing are
-            // worse than no palette at all.
             DisplayStyle seedingControls = BracketLocked ? DisplayStyle.None : DisplayStyle.Flex;
             if (_seedingGroup != null) _seedingGroup.style.display = seedingControls;
-            if (_resetButton != null) _resetButton.style.display = seedingControls;
             bool offerResume = _hasSaved && !BracketLocked;
             if (_resumeButton != null)
             {
                 _resumeButton.style.display = offerResume ? DisplayStyle.Flex : DisplayStyle.None;
             }
-            // With three buttons in the row each is a third wide, and "START NEW" at FONT_TITLE ran edge to edge
-            // on a 960px-wide phone (Pixel 9 Pro, 2026-12-10). Match the ghost buttons' FONT_LEAD while RESUME shows.
-            _actionButton.style.fontSize = offerResume ? Systems_UiKit.FONT_LEAD : Systems_UiKit.FONT_TITLE;
+            _actionButton.style.fontSize = Systems_UiKit.FONT_LEAD;
+            if (_quickButton != null) _quickButton.style.fontSize = Systems_UiKit.FONT_LEAD;
             RefreshSpotlight();
 
             // The promotion banner and the career view both move after every bout,
@@ -111,7 +104,7 @@ namespace PoSumo
                 // RESUME would resume.
                 _statusLabel.text = $"saved bracket · bout {_saved.BoutNumber} of {_saved.BoutCount} — " +
                                     $"{_saved.FighterA.ToUpperInvariant()} v {_saved.FighterB.ToUpperInvariant()}";
-                _actionButton.text = "START NEW";
+                _actionButton.text = "NEW";
                 return;
             }
             int byes = Systems_TournamentState.ByeCount;
@@ -134,13 +127,21 @@ namespace PoSumo
 
         /// Once the bracket is seeded and running, matches chain on their own —
         /// the user seeds the field, then watches the whole tournament play out.
+        private float _lastBracketAspect = -1f;
+
         private void Update()
         {
             ReadKeys();
-            // An open settings sheet holds the bracket: auto-play launching the
+            float aspect = Screen.height > 0 ? (float)Screen.width / Screen.height : 1.77f;
+            if (Mathf.Abs(aspect - _lastBracketAspect) > 0.05f)
+            {
+                _lastBracketAspect = aspect;
+                ApplyResponsiveBracketLayout(Screen.width, Screen.height);
+            }
+            // An open modal holds the bracket: auto-play launching the
             // next bout out from under a player who is half way through changing
-            // a setting would throw the sheet away with the scene.
-            if (_settingsOpen)
+            // a setting or picking a Quick Match would throw the modal away.
+            if (_settingsOpen || _quickOpen || _onboardOpen)
             {
                 _autoTimer = 0f;
                 return;
@@ -172,9 +173,11 @@ namespace PoSumo
             {
                 _agentDebug.Toggle();
             }
-            if (keyboard.escapeKey.wasPressedThisFrame && _settingsOpen)
+            if (keyboard.escapeKey.wasPressedThisFrame)
             {
-                ToggleSettings();
+                if (_quickOpen) ToggleQuickMatch();
+                else if (_onboardOpen) ShowOnboarding(false);
+                else if (_settingsOpen) ToggleSettings();
             }
 #endif
         }
@@ -187,7 +190,11 @@ namespace PoSumo
         /// left the path the shipped game always takes — boot into SCN_TOURNAMENT,
         /// press START — with no automated coverage. That is how two
         /// NullReferenceExceptions per bout survived in it unnoticed.
-        public void PressAction() => OnAction();
+        public void PressAction()
+        {
+            if (_onboardOpen) ShowOnboarding(false);
+            OnAction();
+        }
 
         private void OnAction()
         {
@@ -240,6 +247,8 @@ namespace PoSumo
             {
                 ToggleSettings();
             }
+            if (_quickOpen) ToggleQuickMatch();
+            if (_onboardOpen) ShowOnboarding(false);
             if (!_autoPlay)
             {
                 _autoPlay = true;
