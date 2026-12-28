@@ -238,6 +238,16 @@ namespace PoSumo.Tests.EditMode
             Assert.AreEqual(4, m.uv.Length);
         }
 
+        [Test]
+        public void DemoMode_HoldsOnChampionScreenBeforeRestartingTournament()
+        {
+            Assert.AreEqual(0f, Systems_DemoMode.InitialBracketHoldSeconds(false), 1e-5f);
+            Assert.GreaterOrEqual(
+                Systems_DemoMode.InitialBracketHoldSeconds(true),
+                8f,
+                "Finished tournament Champion screen must stay visible before Demo Mode starts a new tournament.");
+        }
+
         private static int CountButtons(VisualElement el)
         {
             if (el == null) return 0;

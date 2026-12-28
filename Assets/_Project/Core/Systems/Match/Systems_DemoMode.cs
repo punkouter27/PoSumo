@@ -84,12 +84,19 @@ namespace PoSumo
             if (Instance == this) Instance = null;
         }
 
+        /// Seconds to display the finished Champion bracket before idle Demo Mode starts the next tournament.
+        public const float CHAMPION_DWELL_SECONDS = 8f;
+
+        /// Returns the initial dwell delay on SCN_TOURNAMENT load before Demo Mode invokes BeginDemo().
+        public static float InitialBracketHoldSeconds(bool tournamentComplete) =>
+            tournamentComplete ? CHAMPION_DWELL_SECONDS : 0f;
+
         private void OnSceneLoaded(Scene scene, LoadSceneMode mode)
         {
             // The documents hidden in the old scene are gone with it.
             _hidden.Clear();
             _shotTimer = 0f;
-            _bracketTimer = 0f;
+            _bracketTimer = InitialBracketHoldSeconds(Systems_TournamentState.IsComplete);
             if (Active) EnterScene();
         }
 

@@ -31,8 +31,8 @@ MonoBehaviour:
   walkInStartGapHalf: 1.8
   walkInTouchGap: 0.6
   walkInTimeout: 30
-  pointsToWin: 2
-  tournamentPointsToWin: 2
+  pointsToWin: 1
+  tournamentPointsToWin: 1
   roundTimeoutSeconds: 0
   betweenRoundsPause: 2.5
   graceSeconds: 0.4
