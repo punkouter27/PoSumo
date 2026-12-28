@@ -211,9 +211,18 @@ namespace PoSumo
             }
         }
 
-        public void Toggle()
+        public static bool IsOpen => s_visible;
+
+        public void Toggle() => SetVisible(!s_visible);
+
+        public void SetVisible(bool visible)
         {
-            s_visible = !s_visible;
+            if (s_visible == visible) return;
+            s_visible = visible;
+            if (s_visible)
+            {
+                Systems_DiagOverlay.Instance?.SetVisible(false);
+            }
             ApplyVisibility();
         }
 

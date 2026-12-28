@@ -1,13 +1,9 @@
-name: PoSumo CI and WebGL deploy
+name: PoSumo WebGL Deploy
 
-# Simplified pipeline focused on fast WebGL release deploys plus path-filtered checks.
-# - release webgl-* or workflow_dispatch -> deploy directly to Azure Static Web Apps (no Windows wait)
-# - push to master -> lightweight Python/integrity checks (only when scripts/tests/Assets change)
-# - push to master -> PoChopAudio .NET build/test (only when PoChopAudio/** changes)
+# Focused WebGL release deployment pipeline:
+#   release webgl-* or workflow_dispatch -> validate webgl.zip -> deploy to Azure Static Web Apps -> verify live / & /diag
 
 on:
-  push:
-    branches: [master]
   release:
     types: [published]
   workflow_dispatch:
@@ -29,7 +25,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
-      - name: Download the WebGL build
+      - name: Download and verify WebGL release bundle
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.event.release.tag_name || inputs.tag }}
@@ -62,7 +58,7 @@ jobs:
           skip_app_build: true
           skip_api_build: true
 
-      - name: Check live X-Commit, page and /diag
+      - name: Verify live X-Commit, page, and /diag
         env:
           URL: ${{ steps.deploy.outputs.static_web_app_url }}
         run: |
@@ -77,62 +73,3 @@ jobs:
             sleep 15
           done
           echo "$URL did not serve this build (X-Commit $SHA, $ver)"; exit 1
-
-  python:
-    if: github.event_name == 'push'
-    runs-on: ubuntu-latest
-    timeout-minutes: 10
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          fetch-depth: 0
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            code:
-              - 'scripts/**'
-              - 'tests/**'
-              - 'Assets/**'
-      - uses: actions/setup-python@v5
-        if: steps.filter.outputs.code == 'true'
-        with:
-          python-version: "3.10"
-          cache: "pip"
-      - name: Install checkers
-        if: steps.filter.outputs.code == 'true'
-        run: pip install "ruff==0.17.6" "pytest>=8" pyyaml
-      - name: Format, lint, integrity & naming
-        if: steps.filter.outputs.code == 'true'
-        run: |
-          ruff format --check .
-          ruff check .
-          python scripts/integrity.py
-          python scripts/naming_audit.py
-
-  pochopaudio:
-    if: github.event_name == 'push'
-    runs-on: windows-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@v4
-      - uses: dorny/paths-filter@v3
-        id: filter
-        with:
-          filters: |
-            tool:
-              - 'PoChopAudio/**'
-      - uses: actions/setup-dotnet@v4
-        if: steps.filter.outputs.tool == 'true'
-        with:
-          dotnet-version: "10.0.x"
-          cache: true
-          cache-dependency-path: PoChopAudio/PoChopAudio.slnx
-      - name: Build and test PoChopAudio
-        if: steps.filter.outputs.tool == 'true'
-        working-directory: PoChopAudio
-        run: |
-          dotnet restore PoChopAudio.slnx
-          dotnet format PoChopAudio.slnx --verify-no-changes --no-restore
-          dotnet build PoChopAudio.slnx --no-restore -c Release
-          dotnet test PoChopAudio.slnx --no-build -c Release

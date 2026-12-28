@@ -16,14 +16,17 @@ namespace PoSumo
         private bool _driveHeld;
         private bool _shoveHeld;
         private bool _throwHeld;
+        private bool _padVisible;
+
+        private static bool ShouldShowPad() =>
+            Systems_MatchMode.ActiveMode == Systems_MatchMode.PlayMode.OnePlayer
+            && (Application.isMobilePlatform
+                || Systems_ResponsiveHudPolish.CurrentLayout == Systems_ResponsiveHudPolish.LayoutMode.Portrait
+                || Systems_MatchMode.ShowTouchControlsOverride);
 
         private void Start()
         {
-            bool show = Systems_MatchMode.ActiveMode == Systems_MatchMode.PlayMode.OnePlayer
-                && (Application.isMobilePlatform
-                    || Systems_ResponsiveHudPolish.CurrentLayout == Systems_ResponsiveHudPolish.LayoutMode.Portrait
-                    || Systems_MatchMode.ShowTouchControlsOverride);
-            if (!show)
+            if (Systems_MatchMode.ActiveMode != Systems_MatchMode.PlayMode.OnePlayer)
             {
                 enabled = false;
                 return;
@@ -37,6 +40,32 @@ namespace PoSumo
                 return;
             }
             BuildPad();
+            SyncVisibility(force: true);
+        }
+
+        private void Update()
+        {
+            SyncVisibility(force: false);
+        }
+
+        private void SyncVisibility(bool force)
+        {
+            bool want = ShouldShowPad();
+            if (!force && want == _padVisible) return;
+            _padVisible = want;
+            if (_bar != null)
+            {
+                _bar.style.display = want ? DisplayStyle.Flex : DisplayStyle.None;
+            }
+            if (!want)
+            {
+                _backHeld = _braceHeld = _driveHeld = _shoveHeld = _throwHeld = false;
+                PushInput();
+            }
+            if (_hud != null)
+            {
+                _hud.SetTouchPadActive(want);
+            }
         }
 
         private void BuildPad()
@@ -98,6 +127,7 @@ namespace PoSumo
 
         private void OnDestroy()
         {
+            if (_hud != null) _hud.SetTouchPadActive(false);
             if (_bar != null && _bar.parent != null) _bar.parent.Remove(_bar);
         }
     }

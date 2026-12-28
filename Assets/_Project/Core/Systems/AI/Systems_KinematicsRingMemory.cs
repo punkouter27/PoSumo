@@ -183,6 +183,13 @@ namespace PoSumo
             return lunges / windowSeconds;
         }
 
+        public static string CanonicalPairKey(string fighterA, string fighterB)
+        {
+            string a = string.IsNullOrWhiteSpace(fighterA) ? "UNKNOWN" : fighterA.Trim().ToUpperInvariant();
+            string b = string.IsNullOrWhiteSpace(fighterB) ? "UNKNOWN" : fighterB.Trim().ToUpperInvariant();
+            return string.CompareOrdinal(a, b) <= 0 ? $"{a}__{b}" : $"{b}__{a}";
+        }
+
         /// #14: Updates a compact tendency entry using exponential moving average (alpha = 0.25).
         public static MatchupTendencyEntry RecordBoutTendency(
             MatchupTendencyLedger ledger,
@@ -197,7 +204,7 @@ namespace PoSumo
             if (ledger == null) return null;
             if (ledger.entries == null) ledger.entries = new List<MatchupTendencyEntry>();
 
-            string key = Systems_SwissTournamentPlanner.CanonicalPairKey(fighterA, fighterB);
+            string key = CanonicalPairKey(fighterA, fighterB);
             MatchupTendencyEntry entry = null;
             for (int i = 0; i < ledger.entries.Count; i++)
             {

@@ -38,7 +38,7 @@ def test_optimize_onnx_policy_counts_and_distills():
     assert rep.estimated_savings_pct > 75.0
 
     student_yaml = optimize_onnx_policy.build_distilled_student_yaml(
-        ROOT / "Training" / "configs" / "MattUnique01.yaml"
+        ROOT / "Training" / "configs" / "nextgen" / "MattNextGen.yaml"
     )
     net = student_yaml["behaviors"]["Matt"]["network_settings"]
     assert net["hidden_units"] == 192
@@ -75,7 +75,13 @@ def test_read_binary_action_log_roundtrip(tmp_path: Path):
 
 def test_generate_match_recaps_caches_locally_at_zero_runtime_cost(tmp_path: Path):
     cache_file = tmp_path / "recaps.json"
-    roster_csv = ROOT / "Training" / "unique01_roster.csv"
+    roster_csv = tmp_path / "roster.csv"
+    roster_csv.write_text(
+        "fighter,donor,style\n"
+        "Matt,Matt,grappler\nGrandma,Grandma,counter\nNick,Nick,explorer\nKim,Kim,anchor\n"
+        "Porto,Porto,driver\nJosh,Josh,striker\nSokol,Sokol,scrambler\nDupee,Dupee,bulldozer\n",
+        encoding="utf-8",
+    )
 
     first = generate_match_recaps.generate_cached_recaps(roster_csv, cache_file, provider_preference="local")
     assert len(first["fighters"]) == 8

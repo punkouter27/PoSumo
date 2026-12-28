@@ -100,12 +100,18 @@ namespace PoSumo
         private const float TICK_INTERVAL = 0.10f; // 10 Hz
 
         [Header("Optional Phase-Specialist Models (non-blending whole-policy hand-over, #8)")]
-        [Tooltip("When false or when a phase slot is unassigned, this component stays strictly read-only telemetry.")]
+        [Tooltip("When false or when a phase slot is unassigned, each fighter keeps its own unique trained brain and LSTM memory.")]
         public bool enableSpecialistHandover = false;
         public Unity.InferenceEngine.ModelAsset tachiaiModel;
         public Unity.InferenceEngine.ModelAsset fightModel;
         public Unity.InferenceEngine.ModelAsset edgeDefenseModel;
         public Unity.InferenceEngine.ModelAsset recoveryModel;
+
+        /// Runtime opt-in flag (default false so each fighter fights with its own trained LSTM brain).
+        public static bool SpecialistHandoverOverride { get; set; }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetDirectorStatics() => SpecialistHandoverOverride = false;
 
         private Systems_GameMatchManager _manager;
         private Agent_BipedBody _bodyA;
@@ -162,8 +168,8 @@ namespace PoSumo
         public bool HasAnySpecialist() =>
             tachiaiModel != null || fightModel != null || edgeDefenseModel != null || recoveryModel != null;
 
-        /// Safety guard ensuring a specialist model asset is valid and matches the
-        /// agent's expected runtime contract before enabling hot hand-over.
+        /// Safety guard ensuring a specialist model asset is valid and its tensor
+        /// input/output widths match the agent's exact runtime contract before hot hand-over.
         public static bool IsModelCompatible(
             Unity.InferenceEngine.ModelAsset model,
             int expectedObs,
@@ -174,17 +180,31 @@ namespace PoSumo
             {
                 var loaded = Unity.InferenceEngine.ModelLoader.Load(model);
                 if (loaded == null) return false;
-                bool hasObs = false;
-                bool hasAct = false;
+                bool obsOk = false;
+                bool actOk = false;
                 for (int i = 0; i < loaded.inputs.Count; i++)
                 {
-                    if (loaded.inputs[i].name.Contains("obs")) hasObs = true;
+                    var inp = loaded.inputs[i];
+                    if (inp.name.Contains("obs"))
+                    {
+                        var shape = inp.shape;
+                        if (!shape.isRankDynamic && shape.rank > 0)
+                        {
+                            int dim = shape.Get(shape.rank - 1);
+                            if (dim > 0 && dim != expectedObs) return false;
+                        }
+                        obsOk = true;
+                    }
                 }
                 for (int i = 0; i < loaded.outputs.Count; i++)
                 {
-                    if (loaded.outputs[i].name.Contains("action")) hasAct = true;
+                    var outp = loaded.outputs[i];
+                    if (outp.name.Contains("continuous_action") || outp.name.Contains("action"))
+                    {
+                        actOk = true;
+                    }
                 }
-                return hasObs && hasAct;
+                return obsOk && actOk;
             }
             catch
             {
@@ -193,14 +213,15 @@ namespace PoSumo
         }
 
         /// Attempts to auto-load optional phase-specialist ONNX assets from Resources/Specialists.
-        public bool TryLoadResourcesSpecialists()
+        /// Defaults to `enable: false` so every fighter keeps its unique trained LSTM brain unless opted in.
+        public bool TryLoadResourcesSpecialists(bool enable = false)
         {
             var t = Resources.Load<Unity.InferenceEngine.ModelAsset>("Specialists/Tachiai");
             var f = Resources.Load<Unity.InferenceEngine.ModelAsset>("Specialists/Fight");
             var e = Resources.Load<Unity.InferenceEngine.ModelAsset>("Specialists/EdgeDefense");
             var r = Resources.Load<Unity.InferenceEngine.ModelAsset>("Specialists/Recovery");
             if (t == null && f == null && e == null && r == null) return false;
-            AssignSpecialists(t, f, e, r, enable: true);
+            AssignSpecialists(t, f, e, r, enable: enable);
             return true;
         }
 
@@ -339,7 +360,11 @@ namespace PoSumo
             if (!enableSpecialistHandover || fighter == null) return;
             if (phase == PolicyPhase.Limp || phase == PolicyPhase.WalkIn) return;
             Unity.InferenceEngine.ModelAsset baseModel = slot == 0 ? _baseModelA : _baseModelB;
-            Unity.InferenceEngine.ModelAsset target = GetSpecialistModel(phase) ?? baseModel;
+            Unity.InferenceEngine.ModelAsset specialist = GetSpecialistModel(phase);
+            Unity.InferenceEngine.ModelAsset target = specialist != null
+                && IsModelCompatible(specialist, fighter.ResolvedObservationCount, fighter.ResolvedActionCount)
+                ? specialist
+                : baseModel;
             if (target != null && fighter.inferenceModel != target)
             {
                 fighter.HotSwapPolicy(target);

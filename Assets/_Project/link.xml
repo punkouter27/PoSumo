@@ -1,0 +1,6 @@
+<linker>
+  <!-- Unity 6000.6 native SpriteMask module is added dynamically at runtime by Agent_BipedBody
+       for per-part & head blood-decal clipping (never serialized in scenes). Preserve it so
+       WebGL/Android IL2CPP stripping never drops SpriteMask. -->
+  <assembly fullname="UnityEngine.SpriteMaskModule" preserve="all" />
+</linker>

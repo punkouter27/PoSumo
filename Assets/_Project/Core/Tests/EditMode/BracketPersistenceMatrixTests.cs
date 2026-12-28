@@ -97,43 +97,6 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
-        public void MatchLedgerStore_AtomicWriteBackupRotationCorruptionRecoveryAndMigration()
-        {
-            string dir = Path.Combine(Path.GetTempPath(), "posumo_ledger_" + Guid.NewGuid().ToString("N"));
-            string path = Path.Combine(dir, "ledger.json");
-            try
-            {
-                var doc = new Systems_MatchLedgerStore.LedgerDocument();
-                Systems_MatchLedgerStore.RecordMatch(doc, "m1", "Matt", "Kim", "Matt", 2, 1, 14.5f);
-                Systems_MatchLedgerStore.SaveAtomic(path, doc);
-                Assert.IsTrue(File.Exists(path));
-
-                // Second write rotates .bak.1
-                Systems_MatchLedgerStore.RecordMatch(doc, "m2", "Matt", "Nick", "Matt", 2, 0, 8.0f);
-                Systems_MatchLedgerStore.SaveAtomic(path, doc);
-                Assert.IsTrue(File.Exists(Systems_MatchLedgerStore.BackupPath(path, 1)));
-
-                // Corrupt primary file and verify automatic backup recovery!
-                File.WriteAllText(path, "<<<CORRUPTED_JSON>>>");
-                var recovered = Systems_MatchLedgerStore.LoadOrRecover(path);
-                Assert.IsTrue(recovered.RecoveredFromBackup);
-                Assert.AreEqual(Systems_MatchLedgerStore.CURRENT_SCHEMA_VERSION, recovered.Document.schema_version);
-                Assert.AreEqual(1, recovered.Document.history.Count);
-
-                // Verify v1 -> v2 schema migration stamps schema_version while preserving unified base-1000 Elo.
-                string v1Json = "{\"schema_version\":1,\"agents\":[{\"agentId\":\"Matt\",\"elo\":1050.0,\"wins\":3}],\"history\":[]}";
-                Assert.IsTrue(Systems_MatchLedgerStore.TryParseAndMigrate(v1Json, out var migratedDoc, out bool migrated));
-                Assert.IsTrue(migrated);
-                Assert.AreEqual(2, migratedDoc.schema_version);
-                Assert.AreEqual(1050.0, migratedDoc.agents[0].elo, 0.01);
-            }
-            finally
-            {
-                if (Directory.Exists(dir)) Directory.Delete(dir, true);
-            }
-        }
-
-        [Test]
         public void VoiceSfxMatrix_NamingLookupProceduralFallbackAndPriorityPreemption()
         {
             // Magnitude [0..1] -> intensity 1..5

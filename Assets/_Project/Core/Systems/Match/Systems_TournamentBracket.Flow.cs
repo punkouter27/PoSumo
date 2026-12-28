@@ -31,7 +31,18 @@ namespace PoSumo
             DisplayStyle seedingControls = BracketLocked ? DisplayStyle.None : DisplayStyle.Flex;
             if (_seedingGroup != null) _seedingGroup.style.display = seedingControls;
             _actionButton.style.fontSize = Systems_UiKit.FONT_LEAD;
-            _actionButton.text = "NEW";
+            if (Systems_TournamentState.IsComplete)
+            {
+                _actionButton.text = "NEW TOURNAMENT";
+            }
+            else if (Systems_TournamentState.Active)
+            {
+                _actionButton.text = _autoPlay ? "PLAY NOW" : "NEXT BOUT";
+            }
+            else
+            {
+                _actionButton.text = "START";
+            }
             RefreshSpotlight();
 
             RefreshRankNews();
@@ -83,7 +94,7 @@ namespace PoSumo
             // An open modal holds the bracket: auto-play launching the
             // next bout out from under a player who is half way through changing
             // a setting or picking a Quick Match would throw the modal away.
-            if (_settingsOpen)
+            if (_settingsOpen || _quickMatchOpen || _onboardingOpen)
             {
                 _autoTimer = 0f;
                 return;
@@ -117,7 +128,9 @@ namespace PoSumo
             }
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
-                if (_settingsOpen) ToggleSettings();
+                if (_onboardingOpen) ShowOnboarding(false);
+                else if (_quickMatchOpen) ToggleQuickMatch();
+                else if (_settingsOpen) ToggleSettings();
             }
 #endif
         }
@@ -137,7 +150,15 @@ namespace PoSumo
 
         private void OnAction()
         {
-            if (Systems_TournamentState.Active || Systems_TournamentState.IsComplete)
+            // Mid-tournament: advance to the current bout instead of wiping progress
+            // (fixes soft-lock when PLAY MATCHES AUTOMATICALLY is OFF).
+            if (Systems_TournamentState.Active && !Systems_TournamentState.IsComplete)
+            {
+                _autoTimer = 0f;
+                LaunchCurrentMatch();
+                return;
+            }
+            if (Systems_TournamentState.IsComplete)
             {
                 OnReset();
             }
@@ -146,7 +167,6 @@ namespace PoSumo
                 _statusLabel.text = "a bracket needs at least two fighters";
                 return;
             }
-            _autoPlay = true;
             _autoTimer = 0f;
             Systems_TournamentState.BeginTournament();
             _hasSaved = false;

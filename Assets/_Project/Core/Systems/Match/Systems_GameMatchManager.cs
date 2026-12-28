@@ -138,7 +138,6 @@ namespace PoSumo
         private bool enableStrikeImpulse = true;
         private bool enableKimarite = true;
         private bool enableCrowdMomentum = true;
-        private bool enablePerfHud = true;
         private bool enableFeelFx = true;
         private bool enableFootScrape = true;
         private bool enableImpactSynth = true;
@@ -147,25 +146,48 @@ namespace PoSumo
         private bool enablePhysicsAudit = true;
         private bool enableShockwave = true;
         private bool enableRingSqueezeCue = true;
-        // #9 UI/UX Cleanup: default-off secondary telemetry overlays to keep arena clean.
-        private bool enableFighterPanel = false;
         private bool enableScreenChrome = true;
         private bool enableAgentDebug = true;
-        // Spectator layer. All read-only with respect to the fight except the
-        // mutators, which are game-only by design (see Systems_ArenaMutators).
         private bool enableTensionEngine = true;
-        private bool enableJointHeatmap = false;
-        // #10 Consolidated camera/director: BroadcastDirector + UtilityDirector replace legacy DirectorAI.
-        private bool enableDirectorAI = false;
         private bool enableCaster = true;
-        private bool enableArenaMutators = true;
-        private bool enableBiometrics = false;
-        private bool enableActionLog = true;
         private Systems_GameTuning.RenderQualityTier renderQuality = Systems_GameTuning.RenderQualityTier.Auto;
+        public event System.Action<Systems_GameTuning.RenderQualityTier> RenderQualityChanged;
         public Systems_GameTuning.RenderQualityTier RenderQuality
         {
             get => renderQuality;
-            set => renderQuality = value;
+            set
+            {
+                if (renderQuality == value) return;
+                renderQuality = value;
+                ApplyRuntimeQualityDegrade(renderQuality);
+                RenderQualityChanged?.Invoke(renderQuality);
+            }
+        }
+
+        /// Propagates runtime WebGL quality degradation (item #15) directly to heavy GPU companions already spawned.
+        private void ApplyRuntimeQualityDegrade(Systems_GameTuning.RenderQualityTier tier)
+        {
+            bool allowHeavyGpu = tier == Systems_GameTuning.RenderQualityTier.Auto
+                              || tier == Systems_GameTuning.RenderQualityTier.High;
+            bool allowMediumFx = tier != Systems_GameTuning.RenderQualityTier.Low;
+
+            SetCompanionEnabled<Systems_RadianceCascades2D>(allowHeavyGpu);
+            SetCompanionEnabled<Systems_ArenaMegaLights>(allowHeavyGpu);
+            SetCompanionEnabled<Systems_DesktopFx>(allowMediumFx);
+            SetCompanionEnabled<Systems_ClothSim2D>(allowMediumFx);
+            SetCompanionEnabled<Systems_PostFx>(allowMediumFx);
+
+            Systems_SoftBodyDeformer[] softBodies = FindObjectsByType<Systems_SoftBodyDeformer>();
+            for (int i = 0; i < softBodies.Length; i++)
+            {
+                if (softBodies[i] != null) softBodies[i].enabled = allowHeavyGpu;
+            }
+        }
+
+        private void SetCompanionEnabled<T>(bool on) where T : Behaviour
+        {
+            T comp = GetComponentInChildren<T>(includeInactive: true);
+            if (comp != null) comp.enabled = on;
         }
         private bool enablePostFx = true;
         private bool enableLanterns = true;
@@ -174,16 +196,12 @@ namespace PoSumo
         private bool enableFighterOutline = true;
         private bool enableRadianceCascades = true;
         private bool enableMegaLights = true;
-        private bool enableBroadcastDirector = true;
         private bool enableSkinnedBody = true;
         private bool enableArenaVfx = true;
-        private bool enableGpuArenaFields = true;
         private bool enableSoftBody = true;
         private bool enableClothSim = true;
-        private bool enableReplayRecorder = true;
         private bool enableBiomechXRay = false;
         private bool enableGranularAudio = true;
-        private bool enableBinauralHall = true;
         private bool enableInferenceBackend = true;
         private bool enableProceduralVenue = true;
         [Tooltip("Round-opening countdown length; physics and brains are held until it finishes.")]
@@ -214,6 +232,24 @@ namespace PoSumo
         public float limpBeforeAnnounce = 1.2f;
         [Tooltip("A foot dropping below this height (mat top is y=0) counts as stepping off the mat — an instant loss, sumo's stepping-out rule.")]
         public float footOffMatY = -0.06f;
+
+        /// Continuous non-foot ground contact required (after tachiaiGraceSeconds) before
+        /// calling a touch-down loss. Prevents single-frame (20 ms) incidental hand/shin
+        /// grazes during a clash from ending the round while keeping real throws instant.
+        public const float DOWN_CONFIRM_SECONDS = 0.25f;
+        private float _downHoldA, _downHoldB;
+
+        /// Pure helper advancing a fighter's sustained touch-down timer.
+        public static bool AdvanceDownHold(bool isDown, bool downCounts, float dt, ref float holdSeconds)
+        {
+            if (!downCounts || !isDown)
+            {
+                holdSeconds = 0f;
+                return false;
+            }
+            holdSeconds += Mathf.Max(0f, dt);
+            return holdSeconds >= DOWN_CONFIRM_SECONDS;
+        }
 
         private int _scoreA, _scoreB;
         private int _koA, _koB;                 // head knockouts SUFFERED, this match
@@ -470,6 +506,43 @@ namespace PoSumo
             }
         }
 
+        /// Deterministic per-bout tournament seed derived from a base seed and bracket match slot.
+        public static int ComputeBoutSeed(int baseSeed, int matchIndex)
+        {
+            unchecked
+            {
+                int raw = (baseSeed * 397) ^ ((matchIndex + 1) * 265443576);
+                return Mathf.Abs(raw == int.MinValue ? 42 : raw) % 99999 + 1;
+            }
+        }
+
+        /// Pure helper deciding whether Space should toggle pause (disabled when P1 uses Space to SHOVE).
+        public static bool ShouldSpaceTogglePause(bool isMatchOver, bool p1HumanControlled)
+        {
+            return !isMatchOver && !p1HumanControlled;
+        }
+
+        /// Builds accurate, tuning-driven rules copy for Settings, Controls, and ELO footer (#5).
+        public static string FormatRulesSummary(Systems_GameTuning cfg, int roundsToWin)
+        {
+            bool touchDown = cfg == null || cfg.touchDownLoses;
+            bool shrinks = cfg != null && cfg.shrinkStartSeconds > 0f;
+            bool fatigueStall = cfg == null || cfg.stalemateFatigueBoost > 0f;
+
+            string win = touchDown
+                ? "Force your opponent off the dohyo or make any body part other than their soles touch the clay."
+                : "Push your opponent off the dohyo to win.";
+            string stall = shrinks
+                ? " The mat closes in until someone falls."
+                : fatigueStall
+                    ? " Long clinches drain stamina faster until someone breaks."
+                    : string.Empty;
+            string match = roundsToWin <= 1
+                ? " Single-round bout."
+                : $" First to {roundsToWin} rounds wins the match.";
+            return win + stall + match;
+        }
+
         /// Pure stalemate fatigue escalation helper (used by runtime & EditMode tests).
         public static float EvaluateStallFatigueMultiplier(float elapsedSeconds, float stalledSeconds, float baseBoost)
         {
@@ -519,15 +592,35 @@ namespace PoSumo
 
         private void Start()
         {
+            bool explicitSeed = false;
             if (ParseSeedFromUrl(Application.absoluteURL, out int urlSeed))
+            {
                 ActiveSeed = urlSeed;
+                explicitSeed = true;
+            }
             if (Systems_MatchMode.QuickSeedOverride.HasValue)
+            {
                 ActiveSeed = Systems_MatchMode.QuickSeedOverride.Value;
+                explicitSeed = true;
+            }
             if (int.TryParse(System.Environment.GetEnvironmentVariable("POSUMO_SEED"), out int envSeed))
+            {
                 ActiveSeed = envSeed;
+                explicitSeed = true;
+            }
             var args = System.Environment.GetCommandLineArgs();
             for (int i = 0; i + 1 < args.Length; i++)
-                if (args[i] == "-seed" && int.TryParse(args[i + 1], out int cliSeed)) ActiveSeed = cliSeed;
+            {
+                if (args[i] == "-seed" && int.TryParse(args[i + 1], out int cliSeed))
+                {
+                    ActiveSeed = cliSeed;
+                    explicitSeed = true;
+                }
+            }
+            if (!explicitSeed && Systems_TournamentState.Active)
+            {
+                ActiveSeed = ComputeBoutSeed(42, Systems_TournamentState.CurrentMatch);
+            }
             Random.InitState(ComputeRoundSeed(ActiveSeed, RoundNumber));
             if (tuning != null)
             {
@@ -574,7 +667,6 @@ namespace PoSumo
                 enableStrikeImpulse = tuning.enableStrikeImpulse;
                 enableKimarite = tuning.enableKimarite;
                 enableCrowdMomentum = tuning.enableCrowdMomentum;
-                enablePerfHud = tuning.enablePerfHud;
                 enableFeelFx = tuning.enableFeelFx;
                 enableFootScrape = tuning.enableFootScrape;
                 enableImpactSynth = tuning.enableImpactSynth;
@@ -583,16 +675,10 @@ namespace PoSumo
                 enablePhysicsAudit = tuning.enablePhysicsAudit;
                 enableShockwave = tuning.enableShockwave;
                 enableRingSqueezeCue = tuning.enableRingSqueezeCue;
-                enableFighterPanel = tuning.enableFighterPanel;
                 enableScreenChrome = tuning.enableScreenChrome;
                 enableAgentDebug = tuning.enableAgentDebug;
                 enableTensionEngine = tuning.enableTensionEngine;
-                enableJointHeatmap = tuning.enableJointHeatmap;
-                enableDirectorAI = tuning.enableDirectorAI;
                 enableCaster = tuning.enableCaster;
-                enableArenaMutators = tuning.enableArenaMutators;
-                enableBiometrics = tuning.enableBiometrics;
-                enableActionLog = tuning.enableActionLog;
                 renderQuality = tuning.renderQuality;
                 enablePostFx = tuning.enablePostFx;
                 enableLanterns = tuning.enableLanterns;
@@ -601,39 +687,18 @@ namespace PoSumo
                 enableFighterOutline = tuning.enableFighterOutline;
                 enableRadianceCascades = tuning.enableRadianceCascades;
                 enableMegaLights = tuning.enableMegaLights;
-                enableBroadcastDirector = tuning.enableBroadcastDirector;
                 enableSkinnedBody = tuning.enableSkinnedBody;
                 enableArenaVfx = tuning.enableArenaVfx;
-                enableGpuArenaFields = tuning.enableGpuArenaFields;
                 enableSoftBody = tuning.enableSoftBody;
                 enableClothSim = tuning.enableClothSim;
-                enableReplayRecorder = tuning.enableReplayRecorder;
                 enableBiomechXRay = tuning.enableBiomechXRay;
                 enableGranularAudio = tuning.enableGranularAudio;
-                enableBinauralHall = tuning.enableBinauralHall;
                 enableInferenceBackend = tuning.enableInferenceBackend;
                 enableProceduralVenue = tuning.enableProceduralVenue;
-                // Pure-logic config, not a companion: the storylines class has no
-                // lifecycle, so the switch is delivered to the type itself.
-                // Storylines module removed during cleanup.
             }
 
-            // HUD DENSITY (MINIMAL / BROADCAST / FULL), the player's own setting.
-            //
-            // ANDed onto the flags AFTER the tuning asset has spoken, so the asset
-            // still decides whether a feature exists and the preset can only take
-            // HUD away. Only presentation companions that draw on the HUD are
-            // listed. The rule-changing flags — enableStrikeImpulse,
-            // enableCrowdMomentum, enableBodyDamage, enableArenaMutators,
-            // enableWalkIn — are deliberately absent: a display preference that
-            // changed who wins a round would make two players' brackets differ by
-            // a settings toggle. The tension ENGINE stays up at every level too,
-            // because the camera director reads it; only its dock row is hidden
-            // (Systems_TensionEngine asks Systems_HudDensity itself), as are the
-            // fight HUD's damage figures.
+            // HUD DENSITY (CLEAN / FULL), the player's own display setting.
             enableCaster &= Systems_HudDensity.ShowsCaster;
-            enableFighterPanel &= Systems_HudDensity.ShowsFighterPanel;
-            enableBiometrics &= Systems_HudDensity.ShowsBiometrics;
 
             // enableLighting decides whether there is a light rig at all, and the
             // answer has to stay yes: every sprite in the arena uses a LIT material,
@@ -993,6 +1058,7 @@ namespace PoSumo
             _braceStarted = Time.time;
             _phase = Phase.Fighting;
             _elapsed = 0f;
+            _downHoldA = _downHoldB = 0f;
             _gibbedA = _gibbedB = false;
             _countdownLeft = 0f;   // contact IS the start; no freeze, no reposition
             BeginSimulation();
@@ -1107,13 +1173,23 @@ namespace PoSumo
             Unfreeze(wrestlerA);
             Unfreeze(wrestlerB);
 
-            // Ease the fight brains in. Released at full power from a dead stop they
-            // fire a maximum-effort lunge on the first frame and throw themselves
-            // over — measured: both released perfectly upright (1.00) and one was
-            // face-down within half a second.
-            _releaseTime = Time.time;
-            wrestlerA.actionScale = openingActionScale;
-            wrestlerB.actionScale = openingActionScale;
+            // Release tachiai crouch bouts at full trained motor authority (1.0) so fighters
+            // can rise out of the 80-deg forward crouch instead of collapsing under gravity.
+            // Keep the gentle opening ramp only for standing (non-crouched) openings.
+            bool crouchedStart = (_bodyA != null && _bodyA.startCrouched)
+                              || (_bodyB != null && _bodyB.startCrouched);
+            if (crouchedStart)
+            {
+                _releaseTime = -1f;
+                wrestlerA.actionScale = 1f;
+                wrestlerB.actionScale = 1f;
+            }
+            else
+            {
+                _releaseTime = Time.time;
+                wrestlerA.actionScale = openingActionScale;
+                wrestlerB.actionScale = openingActionScale;
+            }
         }
 
         /// Ramps motor authority back to full over minSettleSeconds after the round
@@ -1405,8 +1481,7 @@ namespace PoSumo
             // between here.
             _settings = new Systems_SettingsSheet(
                 "PAUSED",
-                "Push your opponent out of the ring. The mat closes in until someone goes."
-                + $" First to {pointsToWin} rounds wins the match.");
+                FormatRulesSummary(tuning, pointsToWin));
             _pauseCard = _settings.Card;
 
             _settings.AddFooterButton(Systems_UiKit.PrimaryButton("RESUME", TogglePause));
@@ -1515,6 +1590,7 @@ namespace PoSumo
         private void StartCountdown()
         {
             _mattaUsedThisRound = false;
+            _downHoldA = _downHoldB = 0f;
             if (_bodyA != null) _bodyA.fatigueRateMultiplier = 1f;
             if (_bodyB != null) _bodyB.fatigueRateMultiplier = 1f;
             _countdownLeft = countdownSeconds;
@@ -1718,9 +1794,14 @@ namespace PoSumo
             if (kb.f1Key.wasPressedThisFrame) { CycleAppMode(); return; }
             if (kb.f2Key.wasPressedThisFrame) { Systems_CameraFollow.CycleMode(); return; }
             if (kb.f3Key.wasPressedThisFrame) { _agentDebug?.Toggle(); return; }
-            if (kb.f4Key.wasPressedThisFrame) { wrestlerA?.HotSwapPolicy(); return; }
-            if (kb.rKey.wasPressedThisFrame) { ResetMatch(); return; }
-            if (kb.spaceKey.wasPressedThisFrame && _phase != Phase.MatchOver) { TogglePause(); return; }
+            // F4 belongs exclusively to Systems_BiomechXRay (removed accidental wrestlerA HotSwapPolicy collision).
+            if (kb.rKey.wasPressedThisFrame && !_bracketBout) { RestartExhibitionMatch(); return; }
+            if (kb.pKey.wasPressedThisFrame && _phase != Phase.MatchOver) { TogglePause(); return; }
+            if (kb.spaceKey.wasPressedThisFrame && ShouldSpaceTogglePause(_phase == Phase.MatchOver, Systems_MatchMode.IsHumanControlled(0)))
+            {
+                TogglePause();
+                return;
+            }
             if (Systems_CameraFollow.Mode == Systems_CameraFollow.CameraMode.Free)
             {
                 Vector3 pan = Vector3.zero;
@@ -1834,6 +1915,7 @@ namespace PoSumo
                         }
                         _phase = Phase.Fighting;
                         _elapsed = 0f;
+                        _downHoldA = _downHoldB = 0f;
                         _gibbedA = _gibbedB = false;
                         // Fresh mat clock, fresh crumble: a boost left armed by a
                         // round that ended mid-crumble must not leak into this one.
@@ -1975,8 +2057,10 @@ namespace PoSumo
             bool aRingOut = aOffMat || (touchDownLoses && aFootOff);
             bool bRingOut = bOffMat || (touchDownLoses && bFootOff);
             bool downCounts = touchDownLoses && _elapsed >= tachiaiGraceSeconds;
-            bool aOut = aRingOut || (downCounts && wrestlerA.IsDown);
-            bool bOut = bRingOut || (downCounts && wrestlerB.IsDown);
+            bool aDownLoss = AdvanceDownHold(wrestlerA.IsDown, downCounts, Time.fixedDeltaTime, ref _downHoldA);
+            bool bDownLoss = AdvanceDownHold(wrestlerB.IsDown, downCounts, Time.fixedDeltaTime, ref _downHoldB);
+            bool aOut = aRingOut || aDownLoss;
+            bool bOut = bRingOut || bDownLoss;
 
             // A GIB OUTRANKS EVERY OTHER LOSING CONDITION, and is checked before
             // them. A fighter taken apart has parts scattered across and off the
@@ -2154,6 +2238,15 @@ namespace PoSumo
             _resultElo.style.display = string.IsNullOrEmpty(text) ? DisplayStyle.None : DisplayStyle.Flex;
         }
 
+        /// Restarts a standalone exhibition / Quick Match even mid-round (safe no-op during bracket bouts).
+        public void RestartExhibitionMatch()
+        {
+            if (_bracketBout) return;
+            if (_paused) TogglePause();
+            _phase = Phase.MatchOver;
+            ResetMatch();
+        }
+
         /// Public so MatchTestHarness can chain matches unattended without the
         /// REMATCH button. It used to reach this through private reflection, which
         /// meant renaming the method turned the harness into a silent no-op after
@@ -2178,8 +2271,12 @@ namespace PoSumo
 
             _scoreA = _scoreB = 0;
             _koA = _koB = 0;
+            _downHoldA = _downHoldB = 0f;
             EndedByKnockout = false;
             _walkInPlayed = false;   // a rematch is a new match, so it walks in again
+            _mattaUsedThisRound = false;
+            _nextDiveCheck = tachiaiGraceSeconds;
+            FindAnyObjectByType<Systems_KinematicsRingMemory>()?.ClearRing();
             // Before HideModal, or a reveal scheduled by the match just finished
             // fires into this one and freezes it behind a stale card.
             CancelPendingAnnounce();
@@ -2243,11 +2340,17 @@ namespace PoSumo
                 if (StalemateSeconds >= 12f && Time.time >= _nextClinchBreakAt)
                 {
                     _nextClinchBreakAt = Time.time + 3.0f;
+                    // Organic clinch-break (#16): release locked mawashi/arm grips with cooldown
+                    // and apply a gentle horizontal separation force (no upward hop or instant teleport pop).
+                    _bodyA.ReleaseAllGripsWithCooldown(0.65f);
+                    _bodyB.ReleaseAllGripsWithCooldown(0.65f);
                     Vector2 sep = _bodyB.Torso.position - _bodyA.Torso.position;
                     float dirX = Mathf.Abs(sep.x) > 0.01f ? Mathf.Sign(sep.x) : 1f;
-                    _bodyA.Torso.linearVelocity += new Vector2(-dirX * 0.45f, 0.1f);
-                    _bodyB.Torso.linearVelocity += new Vector2(dirX * 0.45f, 0.1f);
-                    Systems_Log.Info($"[WATCHDOG] stalemate clinch-break at {StalemateSeconds:0.0}s");
+                    float forceA = 140f * Mathf.Max(0.75f, _bodyA.massScale);
+                    float forceB = 140f * Mathf.Max(0.75f, _bodyB.massScale);
+                    _bodyA.Torso.AddForce(new Vector2(-dirX * forceA, 0f));
+                    _bodyB.Torso.AddForce(new Vector2(dirX * forceB, 0f));
+                    Systems_Log.Info($"[WATCHDOG] organic stalemate clinch-break at {StalemateSeconds:0.0}s");
                 }
             }
             else

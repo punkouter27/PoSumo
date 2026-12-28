@@ -77,17 +77,6 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
-        public void BinauralHallAudio_ComputesPhysicalItdAndStereoBias()
-        {
-            var rightSource = Systems_BinauralHallAudio.ComputeSpatialCues(
-                new Vector3(3f, 1f, 0f), new Vector3(0f, 1f, -8f));
-            Assert.Greater(rightSource.RightGain, rightSource.LeftGain);
-            Assert.Greater(rightSource.ItdSeconds, 0f);
-            Assert.Less(rightSource.ItdSeconds, 0.001f);
-            Assert.Greater(rightSource.EarlyReflectionDelaySec, 0.01f);
-        }
-
-        [Test]
         public void InferenceBackend_RespectsWebGlCpuRuleAndDesktopGpuOptIn()
         {
             Assert.AreEqual(
@@ -110,18 +99,6 @@ namespace PoSumo.Tests.EditMode
             var p3 = Systems_ProceduralVenue.PaletteFor(Systems_ProceduralVenue.VenueTheme.StormOpenAir);
             Assert.AreNotEqual(p0.Title, p1.Title);
             Assert.AreNotEqual(p2.Title, p3.Title);
-        }
-
-        [Test]
-        public void AddressableRoster_FormatsCanonicalKeys()
-        {
-            Assert.AreEqual("posumo/fighter/matt/model", Systems_AddressableRoster.ModelAddressFor("Matt"));
-            Assert.AreEqual(
-                "posumo/voice/kim/celebrate-5",
-                Systems_AddressableRoster.VoiceAddressFor("Kim", Systems_FighterMood.Celebrate, 5));
-            Assert.AreEqual(
-                "posumo/face/grandma/neutral",
-                Systems_AddressableRoster.FaceAddressFor("Grandma", Systems_FighterMood.Neutral, 1));
         }
     }
 }

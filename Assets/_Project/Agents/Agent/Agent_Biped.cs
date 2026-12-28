@@ -184,6 +184,12 @@ namespace PoSumo
         /// Resolved once — the ragdoll is built in Awake and never gains or loses a
         /// part, so re-fetching this every episode only allocated a fresh array.
         private Sensor_BodyPartContact[] _contactSensors;
+        /// Optional extra inference slew-rate guard (default OFF because Agent_BipedBody
+        /// already enforces MOTOR_REVERSAL_SECONDS = 0.12s + activation lag; double-filtering
+        /// delays tachiai crouch balance recovery and causes instant early falls).
+        public static bool EnableActionSlewGuard = false;
+        private readonly float[] _smoothedActions = new float[MotorCount];
+        private readonly float[] _guardPrevActions = new float[MotorCount];
         private readonly float[] _prevActions = new float[MotorCount];
         /// The command two steps back, for the second-difference (Jerk2) cost.
         private readonly float[] _prevActions2 = new float[MotorCount];
@@ -351,7 +357,7 @@ namespace PoSumo
                 $"{(extendedObservations ? " +3 extended" : "")}" +
                 $"{(intentObservations ? " +2 intent" : "")}" +
                 $"{(balanceObservations ? " +2 balance" : "")}), " +
-                $"{ActionCount} actions, decision period {decisionPeriod}.");
+                $"{ResolvedActionCount} actions, decision period {decisionPeriod}.");
         }
 
         /// Input width of each `.onnx` seen this session, so the model is loaded once
@@ -487,6 +493,8 @@ namespace PoSumo
             {
                 _prevActions[actionIndex] = 0f;
                 _prevActions2[actionIndex] = 0f;
+                _smoothedActions[actionIndex] = 0f;
+                _guardPrevActions[actionIndex] = 0f;
             }
             _actionHistory = 0;
             FlushEpisodeStats();
@@ -1084,12 +1092,11 @@ namespace PoSumo
             }
             Systems_InferenceLog.Note(bp.Model.name, string.Format(System.Globalization.CultureInfo.InvariantCulture,
                 "{0}, {1} obs, {2} actions, {3}", behaviorName, bp.BrainParameters.VectorObservationSize,
-                ActionCount, bp.InferenceDevice));
+                ResolvedActionCount, bp.InferenceDevice));
         }
 
         public override void OnActionReceived(ActionBuffers actions)
         {
-            long _tStart = System.Diagnostics.Stopwatch.GetTimestamp();
             Systems_InferenceClock.NoteActed();
             if (!_inferenceLogged) NoteInferenceRunning();
             bool skip = Systems_InferenceBackend.ShouldSkipInference(actionsEnabled, _b != null && _b.IsLimp, actionScale);
@@ -1101,20 +1108,30 @@ namespace PoSumo
                     _b.ApplyMotor(actionIndex, 0f);
                     LastActions[actionIndex] = 0f;
                     _prevActions[actionIndex] = 0f;
+                    _guardPrevActions[actionIndex] = 0f;
                 }
                 _pendingImpact = 0f;
-                float _skipMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _tStart) * 1000f / System.Diagnostics.Stopwatch.Frequency;
-                Systems_InferenceBackend.RecordDecisionLatencyMs(_skipMs);
                 return;
             }
             var a = actions.ContinuousActions;
-            float energy = 0f, jerk = 0f, effort = 0f, jerk2 = 0f, actionRate2 = 0f;
+            bool applyGuard = EnableActionSlewGuard && !(Academy.IsInitialized && Academy.Instance.IsCommunicatorOn);
             for (int actionIndex = 0; actionIndex < MotorCount; actionIndex++)
             {
                 float raw = a[actionIndex];
                 if (!float.IsFinite(raw)) { NanInfCount++; raw = 0f; }
-                _b.ApplyMotor(actionIndex, raw * actionScale);
-                float clamped = Mathf.Clamp(raw, -1f, 1f);
+                _smoothedActions[actionIndex] = raw;
+            }
+            if (applyGuard)
+            {
+                Systems_ObsActionGuard.ClampAndSmoothActions(
+                    _smoothedActions, _guardPrevActions, maxDeltaPerStep: 0.65f, alpha: 0.85f);
+            }
+            float energy = 0f, jerk = 0f, effort = 0f, jerk2 = 0f, actionRate2 = 0f;
+            for (int actionIndex = 0; actionIndex < MotorCount; actionIndex++)
+            {
+                float cmd = _smoothedActions[actionIndex];
+                _b.ApplyMotor(actionIndex, cmd * actionScale);
+                float clamped = Mathf.Clamp(cmd, -1f, 1f);
                 LastActions[actionIndex] = clamped;
                 energy += Mathf.Abs(clamped);
                 effort += clamped * clamped;
@@ -1268,8 +1285,6 @@ namespace PoSumo
             }
 
             _lastTorsoY = torsoY;
-            float _elapsedMs = (System.Diagnostics.Stopwatch.GetTimestamp() - _tStart) * 1000f / System.Diagnostics.Stopwatch.Frequency;
-            Systems_InferenceBackend.RecordDecisionLatencyMs(_elapsedMs);
         }
 
         // ---- Per-episode training settings (2026-11-10) -------------------------

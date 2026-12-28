@@ -81,16 +81,6 @@ namespace PoSumo
             // Lasting scuffs and dents on the clay; replays the tournament's wear
             // onto the freshly loaded arena, like Systems_RingBlood.
             SpawnCompanion<Systems_ClayWear>(enableClayWear, "ClayWear");
-            // Draws into the shared Systems_HudRoot like Systems_FightHud does,
-            // so it needs no PanelSettings of its own and cannot fight the HUD
-            // for draw order — that was the bug three separate UIDocuments at
-            // equal sorting order caused, and one root is the fix that stuck.
-            SpawnCompanion<Systems_FighterPanel>(enableFighterPanel, "FighterPanel");
-            // Also after Systems_ImpactFx, and for the same reason: both watch
-            // Sensor_Impact.AnyImpact independently. The shock ring has a much
-            // higher speed gate (6.5 m/s against 2.2) so the two do not fire on
-            // the same contacts except during a genuine slam, which is exactly
-            // when both are wanted.
             SpawnCompanion<Systems_ShockwaveFx>(enableShockwave, "ShockwaveFx");
             // The directed middle tier between ImpactFx's flash and the shockwave
             // ring — same static event, tighter gate, and aimed along the blow.
@@ -117,7 +107,6 @@ namespace PoSumo
             bool developmentBuild = Debug.isDebugBuild || Application.isEditor;
             SpawnCompanion<Systems_TensionEngine>(enableTensionEngine, "TensionEngine");
             SpawnCompanion<Systems_Caster>(enableCaster, "Caster");
-            SpawnCompanion<Systems_DirectorAI>(enableDirectorAI, "DirectorAI");
             // Measurement, not presentation: ~600 distance queries a step.
             SpawnCompanion<Systems_PhysicsAudit>(enablePhysicsAudit && developmentBuild, "PhysicsAudit");
             SpawnScreenChrome();
@@ -146,7 +135,7 @@ namespace PoSumo
             SpawnCompanion<Systems_CareerRecorder>(recordCareerStats, "CareerRecorder");
             SpawnCompanion<Systems_ArenaAtmosphere>(enableAtmosphere, "Atmosphere");
 
-            // ---- Extended Plugins & Features (items #1-#19, all brain-safe) ----
+            // ---- Streamlined Visual, Audio & Runtime Companions (brain-safe) ----
             SpawnCompanion<Systems_RadianceCascades2D>(enableLighting && enableRadianceCascades && allowHeavyGpu, "RadianceCascades2D");
             SpawnCompanion<Systems_ArenaMegaLights>(enableLighting && enableMegaLights && allowHeavyGpu, "ArenaMegaLights");
             if (enableSkinnedBody && FindAnyObjectByType<Systems_SkinnedBodyVisual>() == null)
@@ -155,7 +144,6 @@ namespace PoSumo
                 SpawnSkinnedBody(wrestlerB);
             }
             SpawnCompanion<Systems_ArenaVfx>(enableImpactFx && enableArenaVfx && allowMediumFx, "ArenaVfx");
-            SpawnCompanion<Systems_GpuArenaFields>(enableClayWear && enableGpuArenaFields && allowMediumFx, "GpuArenaFields");
             if (enableSoftBody && allowHeavyGpu && FindAnyObjectByType<Systems_SoftBodyDeformer>() == null)
             {
                 SpawnSoftBody(wrestlerA);
@@ -164,18 +152,14 @@ namespace PoSumo
             SpawnCompanion<Systems_ClothSim2D>(enableClothSim && allowMediumFx, "ClothSim2D");
             SpawnCompanion<Systems_BiomechXRay>(enableBiomechXRay && developmentBuild, "BiomechXRay");
             SpawnCompanion<Systems_GranularAudioEngine>(enableAudio && enableGranularAudio, "GranularAudioEngine");
-            SpawnCompanion<Systems_BinauralHallAudio>(enableAudio && enableBinauralHall, "BinauralHallAudio");
             SpawnCompanion<Systems_InferenceBackend>(enableInferenceBackend, "InferenceBackend");
             SpawnCompanion<Systems_ProceduralVenue>(enableAtmosphere && enableProceduralVenue, "ProceduralVenue");
             SpawnCompanion<Systems_SimSpeedController>(true, "SimSpeedController");
             SpawnCompanion<Systems_MatchLifecycleHooks>(true, "MatchLifecycleHooks");
-            SpawnCompanion<Systems_MatchLedgerStore>(recordCareerStats, "MatchLedgerStore");
             SpawnCompanion<Systems_VoiceSfxMatrix>(enableAudio && enableVoice, "VoiceSfxMatrix");
 
-            // ---- UI/UX, Shader/VFX & Procedural/Animal Audio Polish (20 items, brain-safe) ----
+            // ---- Responsive Layout & Audio Polish ----
             SpawnCompanion<Systems_ResponsiveHudPolish>(enableScreenChrome, "ResponsiveHudPolish");
-            SpawnCompanion<Systems_HudDockControls>(enableScreenChrome, "HudDockControls");
-            SpawnCompanion<Systems_VolumetricSmoke>(enableLighting && enableAtmosphere && allowHeavyGpu, "VolumetricSmoke");
             SpawnCompanion<Systems_AnimalVoiceSynth>(enableAudio && enableVoice, "AnimalVoiceSynth");
             SpawnCompanion<Systems_ReactiveFoleyAudio>(enableAudio && enableFootScrape, "ReactiveFoleyAudio");
             SpawnCompanion<Systems_TensionAudioRig>(enableAudio, "TensionAudioRig");
@@ -183,7 +167,8 @@ namespace PoSumo
 
             // ---- AI, Autonomy & RL Runtime Companions (consolidated, brain-safe) ----
             SpawnCompanion<Systems_PolicyDirector>(true, "PolicyDirector");
-            GetComponentInChildren<Systems_PolicyDirector>()?.TryLoadResourcesSpecialists();
+            GetComponentInChildren<Systems_PolicyDirector>()?.TryLoadResourcesSpecialists(
+                enable: Systems_PolicyDirector.SpecialistHandoverOverride);
             SpawnCompanion<Systems_ObsActionGuard>(true, "ObsActionGuard");
             SpawnCompanion<Systems_UtilityDirector>(true, "UtilityDirector");
             SpawnCompanion<Systems_TacticalPlanner>(true, "TacticalPlanner");
@@ -253,38 +238,19 @@ namespace PoSumo
                 debug != null ? (System.Action)debug.Toggle : null,
                 AppendFighterTelemetry);
 
-            // Stage breadcrumb strip (Systems_HudSheet) retired for a cleaner live dock.
+            // Decluttered player Settings (#19): one single DIAGNOSTICS door for all dev tools.
             _settings.AddDisplayInfo("BUILD", "v" + Application.version + "  ·  " + Systems_BuildStamp.Date);
-
             _agentDebug = debug;
             if (debug != null)
             {
                 debug.BindChrome(chrome);
-
-                // The settings sheet is the single SYSTEM view (idea #9): resume,
-                // sound, display, the fighter-debug panel, quit and the rules —
-                // settings, help and diagnostics behind one door instead of
-                // separate screens. Added here rather than in BuildPauseUi because
-                // the panel does not exist until this spawn pass runs.
-                _settings.AddDisplayAction("FIGHTER DEBUG (F3 KEY)", "OPEN", debug.Toggle);
             }
 
-            // The engine overlay exists only in the Editor and development builds
-            // (see the gate in SpawnCompanionSystems), so the row is offered only
-            // when there is one — a control that silently does nothing on a
-            // release phone is worse than an absent one. Spawned earlier in this
-            // same pass, so the lookup finds it though its Start has not run yet.
-            Systems_BiomechXRay xray = FindAnyObjectByType<Systems_BiomechXRay>();
-            if (xray != null)
+            _settings.AddDisplayAction("DIAGNOSTICS (TAB)", "OPEN", () =>
             {
-                _settings.AddDisplayToggle("BIOMECH X-RAY (F4)", () => Systems_BiomechXRay.Visible, xray.Toggle);
-            }
-
-            Systems_ResponsiveHudPolish inspector = FindAnyObjectByType<Systems_ResponsiveHudPolish>();
-            if (inspector != null)
-            {
-                _settings.AddDisplayAction("INSPECTOR (F7)", "OPEN", inspector.ToggleTelemetryDrawer);
-            }
+                if (_paused) TogglePause();
+                Systems_DiagOverlay.Instance?.Toggle();
+            });
 
             if (Systems_MatchMode.ActiveMode == Systems_MatchMode.PlayMode.OnePlayer)
             {
@@ -329,10 +295,11 @@ namespace PoSumo
             sb.Append(name.ToUpperInvariant());
 
             var body = fighter.GetComponent<Agent_BipedBody>();
-            if (body != null)
+            if (body == null || body.Torso == null)
             {
-                sb.Append(' ').Append(Mathf.RoundToInt(body.Stamina * 100f)).Append('%');
+                return;
             }
+            sb.Append(' ').Append(Mathf.RoundToInt(body.Stamina * 100f)).Append('%');
 
             // Mat left between the fighter and the nearer rim — the quantity
             // the ring-out is decided on.

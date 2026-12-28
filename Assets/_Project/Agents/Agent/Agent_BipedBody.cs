@@ -748,15 +748,18 @@ namespace PoSumo
                 // off a narrow capsule edge into empty air. Unity's custom range
                 // is (back, front]: back exclusive, front inclusive.
                 var partMask = art.AddComponent<SpriteMask>();
-                partMask.sprite = sr.sprite;
-                partMask.alphaCutoff = 0.1f;
-                partMask.isCustomRangeActive = true;
-                // Unity clamps back <= front and front >= back, so widen back first
-                // to handle both negative (-3..-2) and positive (5..6) layer ranges.
-                partMask.backSortingOrder = short.MinValue;
-                partMask.frontSortingOrder = d.sorting + 1;
-                partMask.backSortingOrder = d.sorting;
-                ArtMasks[index] = partMask;
+                if (partMask != null)
+                {
+                    partMask.sprite = sr.sprite;
+                    partMask.alphaCutoff = 0.1f;
+                    partMask.isCustomRangeActive = true;
+                    // Unity clamps back <= front and front >= back, so widen back first
+                    // to handle both negative (-3..-2) and positive (5..6) layer ranges.
+                    partMask.backSortingOrder = short.MinValue;
+                    partMask.frontSortingOrder = d.sorting + 1;
+                    partMask.backSortingOrder = d.sorting;
+                    ArtMasks[index] = partMask;
+                }
 
                 // Shadow shape comes from this renderer's bounds: ShadowCaster2D
                 // .Awake fills an empty shape path from the Renderer it sits on, so
@@ -853,13 +856,16 @@ namespace PoSumo
                     // does not line up with the picture is worse than no mask.
                     // alphaCutoff is low so soft hair edges still count as head.
                     var mask = head.AddComponent<SpriteMask>();
-                    mask.alphaCutoff = 0.1f;
-                    mask.isCustomRangeActive = true;
-                    // Unity clamps back <= front and front >= back, so widen back first.
-                    mask.backSortingOrder = short.MinValue;
-                    mask.frontSortingOrder = HEAD_SORTING + 1;
-                    mask.backSortingOrder = HEAD_SORTING;
-                    HeadMask = mask;
+                    if (mask != null)
+                    {
+                        mask.alphaCutoff = 0.1f;
+                        mask.isCustomRangeActive = true;
+                        // Unity clamps back <= front and front >= back, so widen back first.
+                        mask.backSortingOrder = short.MinValue;
+                        mask.frontSortingOrder = HEAD_SORTING + 1;
+                        mask.backSortingOrder = HEAD_SORTING;
+                        HeadMask = mask;
+                    }
 
                     // The head is the one part whose silhouette a viewer actually
                     // tracks, so it casts too. It joins the same composite group as

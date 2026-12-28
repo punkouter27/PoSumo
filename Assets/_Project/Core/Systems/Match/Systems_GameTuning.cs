@@ -217,9 +217,6 @@ namespace PoSumo
         [Tooltip("The crowd backs whoever is losing, and sustained support grants a small torque boost. THIS CHANGES WHO WINS ROUNDS and the training referee has no equivalent, so no brain has trained against it — game-only, like knockoutsToLoseMatch.")]
         public bool enableCrowdMomentum = true;
 
-        [Tooltip("Real-time diagnostic overlay: frame time, FPS, GC delta, physics step and per-fighter stamina. Development aid — turn OFF for a release build.")]
-        public bool enablePerfHud = true;
-
         [Tooltip("Expanding shock rings on the heaviest moments - a head KO, a limb coming off, and body-on-body contact hard enough to count as a slam. Presentation only: it reads outcomes and changes nothing a referee sees, so it is safe in a bracket and needs no retraining.\n\nEvery other VFX in the game is particles (Systems_DustPuff builds six systems), so the biggest moments all read as more of the same small stuff. One ring is the cheapest way to say that one was different.")]
         public bool enableShockwave = true;
 
@@ -244,39 +241,24 @@ namespace PoSumo
         [Tooltip("Danger bands standing on the LIVE edge of the mat, brightening from amber to red as it closes. Presentation only: it reads the ring width and changes nothing a referee sees, so it is safe in a bracket and needs no retraining.\n\nMeasured over 17 rounds of live bracket play, 16 ran past shrinkStartSeconds and every one ended in a ring-out — the contraction, not a push, is what decides almost every round, and nothing on screen said so. Pairs with the MAT meter in the dock: this is the thing, that is the number.")]
         public bool enableRingSqueezeCue = true;
 
-        [Tooltip("The tale of the tape in the empty band between the dohyo and the dock. Per fighter: elo and banzuke rank, match record and win streak, weight and build, a live stamina bar and six damage pips; between them a push tug-of-war in newtons, and above them the head-to-head and what is at stake. Read-only with respect to the fight: it decides nothing, is not mirrored into Systems_SumoMatchManager, and touches no observation, mass or collider, so no brain is affected. Numbers refresh on round boundaries only; just the bars and pips move during a bout, because the six-row aggregate table that used to sit in the dock was cut for being unreadable mid-bout.")]
-        public bool enableFighterPanel = true;
-
-        [Tooltip("The five fixed screen corners: game title (top-left), frame rate (top-centre), menu (top-right), the DBG button (bottom-left) and the build version (bottom-right). Drawn absolutely on the HUD's Overlay layer, so it competes with no band and pushes nothing around. Presentation only — it reads outcomes and changes nothing a referee sees.\n\nThe menu button is the pause affordance; with chrome off, pause is the hardware back key and the Escape binding only.")]
+        [Tooltip("Fixed screen chrome: top-centre FPS and top-right menu button.")]
         public bool enableScreenChrome = true;
 
-        [Tooltip("The agent telemetry panel behind the DBG button: which brain is driving each fighter and the shape of the vector it was trained against, one plain-language verdict per fighter, and 30-second graphs of stamina, mat remaining and effort.\n\nUnlike enablePerfHud this is NOT gated on a development build, and that is deliberate: the perf overlay answers a question about the BUILD and is a development aid, while this answers a question about the FIGHTERS and is worth having on the phone. It is read-only with respect to the fight and touches no observation, mass or collider, so no brain is affected.")]
+        [Tooltip("The agent telemetry panel behind F3 / Diagnostics: which brain is driving each fighter and 30-second graphs of stamina, mat remaining and effort.")]
         public bool enableAgentDebug = true;
 
         [Header("Spectator layer (all read-only w.r.t. the fight)")]
-        [Tooltip("Broadcast win-probability meter in the dock: a smoothed logistic blend over dominance, stamina, mat-behind and the career Elo prior. Systems_DirectorAI and Systems_Caster read its numbers. Read-only with respect to the fight — it decides nothing and is not mirrored into Systems_SumoMatchManager.")]
+        [Tooltip("Broadcast win-probability meter in the dock: a smoothed logistic blend over dominance, stamina, mat-behind and the career Elo prior.")]
         public bool enableTensionEngine = true;
-        [Tooltip("The muscle cam: limb tint driven by per-joint fatigue and instantaneous motor load, drawn through SpriteRenderer.vertex colour so no material is cloned and the SRP batcher keeps the shared body material. Read-only with respect to the fight.")]
-        public bool enableJointHeatmap = true;
-        [Tooltip("In-fight storytelling camera: comeback close-ups, blowout wides, separation and clinch shots, chosen from the tension reading. Deliberately SILENT during finishes and the ceremony — Systems_MatchPresentation and the referee own those moments. Read-only with respect to the fight.")]
-        public bool enableDirectorAI = true;
-        [Tooltip("Play-by-play caster: short text lines assembled from round events, fatigue and odds thresholds, body-damage statics and the mutator telegraphs. Read-only with respect to the fight.")]
+        [Tooltip("Play-by-play caster: short text lines assembled from round events, fatigue and odds thresholds, and body-damage statics. Read-only with respect to the fight.")]
         public bool enableCaster = true;
-        [Tooltip("Emergent storylines (head-to-head series, streaks, upset watch, titles) computed pure from Systems_CareerStats and shown by the fighter panel and the caster. No lifecycle of its own — this switch only gates whether its lines appear.")]
-        public bool enableStorylines = true;
-        [Tooltip("GAME-ONLY, like enableStrikeImpulse: once a round, with ~3 s of telegraph, either a slick salt patch appears on the clay or the shrinking mat briefly contracts several times faster. Systems_SumoMatchManager has no equivalent, so no brain has trained against a mutator — do not port this into the training referee without making it observable, which it cannot be.")]
-        public bool enableArenaMutators = true;
-        [Tooltip("Biometrics card in the dock: a 27-second stamina history per fighter plus peak impact delivered and the crowd-adrenaline peak, drawn PerfHud-style as fixed ring bars written only when a value moves. Read-only with respect to the fight.")]
-        public bool enableBiometrics = true;
-        [Tooltip("Legacy flag retained for asset serialization compatibility.")]
-        public bool enableActionLog = true;
 
         /// <summary>Single coarse visual quality preset gating optional GPU/shader passes on top of the base lighting rig.</summary>
         public enum RenderQualityTier
         {
             Auto = 0,   // Honours individual toggles (default; keeps existing desktop/mobile behaviour).
-            Low = 1,    // Minimal WebGL/phone budget: disables GI cascades, clustered lights, GPU fields, volumetric smoke, softbody, cloth & desktop FX.
-            Medium = 2, // Balanced: keeps lighting, outlines, and post-FX; disables GI cascades, clustered lights, volumetric smoke & softbody.
+            Low = 1,    // Minimal WebGL/phone budget: disables GI cascades, clustered lights, softbody, cloth & desktop FX.
+            Medium = 2, // Balanced: keeps lighting, outlines, and post-FX; disables GI cascades, clustered lights & softbody.
             High = 3,   // Full desktop fidelity (all enabled toggles active).
         }
 
@@ -285,33 +267,25 @@ namespace PoSumo
         public RenderQualityTier renderQuality = RenderQualityTier.Auto;
 
         [Header("Plugins & Extended Features (Brain-Safe)")]
-        [Tooltip("2D Radiance Cascades GI bounce lighting (Lumen Lite, item #1). Presentation only.")]
+        [Tooltip("2D Radiance Cascades GI bounce lighting. Presentation only.")]
         public bool enableRadianceCascades = true;
-        [Tooltip("32-light clustered dynamic arena lighting & crowd camera flashes (MegaLights, item #2). Presentation only.")]
+        [Tooltip("32-light clustered dynamic arena lighting & crowd camera flashes. Presentation only.")]
         public bool enableMegaLights = true;
-        [Tooltip("Unity Cinemachine 3 Broadcast Director & edge-danger Dutch tilt (item #3). Presentation only.")]
-        public bool enableBroadcastDirector = true;
-        [Tooltip("Seamless bone-driven 2D skinned torso visuals over rigid ragdoll segments (item #4). Presentation only.")]
+        [Tooltip("Seamless bone-driven 2D skinned torso visuals over rigid ragdoll segments. Presentation only.")]
         public bool enableSkinnedBody = true;
-        [Tooltip("Unity VFX Graph GPU arena particle director with mobile/WebGL fallback (item #5). Presentation only.")]
+        [Tooltip("GPU arena particle director with mobile/WebGL fallback. Presentation only.")]
         public bool enableArenaVfx = true;
-        [Tooltip("GPU 2D persistent clay heightfield & advected arena fluid haze (item #6). Presentation only.")]
-        public bool enableGpuArenaFields = true;
-        [Tooltip("2D XPBD soft-body torso/belly impact ripples and muscle bulge (Softbody, item #8). Presentation only.")]
+        [Tooltip("2D XPBD soft-body torso/belly impact ripples and muscle bulge. Presentation only.")]
         public bool enableSoftBody = true;
-        [Tooltip("2D Verlet cloth mawashi sagari and tsuriyane corner tassels (Cloth, item #9). Presentation only.")]
+        [Tooltip("2D Verlet cloth mawashi sagari and tsuriyane corner tassels. Presentation only.")]
         public bool enableClothSim = true;
-        [Tooltip("Fixed-step ring-buffer fight recorder and JSON instant-replay engine (item #10). Read-only.")]
-        public bool enableReplayRecorder = true;
-        [Tooltip("Toggleable (F4) Biomechanics X-Ray HUD & 2D IK ceremony helper (item #11). Read-only.")]
+        [Tooltip("Toggleable (F4) Biomechanics X-Ray HUD & 2D IK ceremony helper. Read-only.")]
         public bool enableBiomechXRay = true;
-        [Tooltip("Granular clay-scrape synthesizer, master bus limiter & voice sidechain ducking (item #12). Presentation only.")]
+        [Tooltip("Granular clay-scrape synthesizer, master bus limiter & voice sidechain ducking. Presentation only.")]
         public bool enableGranularAudio = true;
-        [Tooltip("Binaural hall early reflections & Woodworth ITD/ILD spatializer (item #13). Presentation only.")]
-        public bool enableBinauralHall = true;
-        [Tooltip("Unity Inference Engine backend selector & live win-odds/intent saliency tracker (item #15). Read-only.")]
+        [Tooltip("Unity Inference Engine backend selector & live win-odds/intent saliency tracker. Read-only.")]
         public bool enableInferenceBackend = true;
-        [Tooltip("Seed-driven Procedural Venue & Spline garland generator (PCG, item #18). Presentation only.")]
+        [Tooltip("Seed-driven Procedural Venue & Spline garland generator. Presentation only.")]
         public bool enableProceduralVenue = true;
     }
 }

@@ -31,8 +31,8 @@ MonoBehaviour:
   walkInStartGapHalf: 1.8
   walkInTouchGap: 0.6
   walkInTimeout: 30
-  pointsToWin: 1
-  tournamentPointsToWin: 1
+  pointsToWin: 2
+  tournamentPointsToWin: 2
   roundTimeoutSeconds: 0
   betweenRoundsPause: 2.5
   graceSeconds: 0.4
@@ -40,7 +40,7 @@ MonoBehaviour:
   ringOutOnFloorContact: 1
   touchDownLoses: 1
   tachiaiStart: 1
-  tachiaiGraceSeconds: 0.6
+  tachiaiGraceSeconds: 1
   beltGrips: 1
   diveChancePerSecond: 0
   diveSpeed: 3.5
@@ -79,7 +79,6 @@ MonoBehaviour:
   enableStrikeImpulse: 0
   enableKimarite: 1
   enableCrowdMomentum: 0
-  enablePerfHud: 1
   enableShockwave: 1
   enableFeelFx: 1
   enableFootScrape: 1
@@ -88,17 +87,10 @@ MonoBehaviour:
   enableDesktopFx: 1
   enablePhysicsAudit: 1
   enableRingSqueezeCue: 0
-  enableFighterPanel: 1
   enableScreenChrome: 1
   enableAgentDebug: 1
   enableTensionEngine: 1
-  enableJointHeatmap: 0
-  enableDirectorAI: 1
   enableCaster: 1
-  enableStorylines: 1
-  enableArenaMutators: 0
-  enableBiometrics: 1
-  enableActionLog: 1
   enableEnhancedGrappling: 1
   stalemateFatigueBoost: 0.35
   enableMattaFalseStart: 1

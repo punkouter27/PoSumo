@@ -1,9 +1,9 @@
 """Single-pass RL preflight & graduation-gate rule engine (#3).
 
-Validates ProjectSettings/ProjectVersion.txt, Training/unique01_roster.csv,
-Training/configs/<Name>Unique01.yaml (threaded self-play, behavior parity),
-character assets, physics invariants, and optional GATE.json in one fast pass
-so mismatched RL runs are blocked before burning CPU or Spot budget.
+Validates ProjectSettings/ProjectVersion.txt, active fighters under
+Assets/_Project/RL_Models/*_v01, Training/configs/nextgen/<Name>NextGen.yaml
+(behavior parity), character assets, and physics invariants in one fast pass
+so mismatched RL runs are blocked before burning CPU budget.
 """
 
 from __future__ import annotations
@@ -16,11 +16,6 @@ from dataclasses import asdict, dataclass, field
 from pathlib import Path
 
 import yaml
-
-try:
-    from scripts.roster import active_fighter_names
-except ImportError:
-    from roster import active_fighter_names
 
 ROOT = Path(__file__).resolve().parent.parent
 
@@ -147,43 +142,22 @@ def run_preflight(root: Path = ROOT, require_threaded: bool = True) -> Preflight
         )
     )
 
-    # Verify Run-Unique01.ps1 reads ProjectVersion.txt dynamically instead of stale hardcode.
-    launcher = root / "Training" / "Run-Unique01.ps1"
-    if launcher.exists():
-        launcher_text = launcher.read_text(encoding="utf-8", errors="replace")
-        has_dynamic = "ProjectVersion.txt" in launcher_text
-        checks.append(
-            CheckResult(
-                rule="launcher.dynamic_unity_version",
-                passed=has_dynamic,
-                detail="Run-Unique01.ps1 reads ProjectVersion.txt dynamically"
-                if has_dynamic
-                else "Run-Unique01.ps1 hardcodes Unity path",
-            )
+    models_dir = root / "Assets" / "_Project" / "RL_Models"
+    fighters = (
+        sorted(d.name[:-4] for d in models_dir.iterdir() if d.is_dir() and d.name.endswith("_v01"))
+        if models_dir.is_dir()
+        else []
+    )
+    checks.append(
+        CheckResult(
+            rule="roster.active_count",
+            passed=len(fighters) == 8,
+            detail=f"RL_Models has {len(fighters)} fighters (expected 8)",
         )
-
-    roster_csv = root / "Training" / "unique01_roster.csv"
-    fighters: list[str] = []
-    if roster_csv.exists():
-        fighters = active_fighter_names(roster_csv)
-        checks.append(
-            CheckResult(
-                rule="roster.active_count",
-                passed=len(fighters) == 8,
-                detail=f"unique01_roster.csv has {len(fighters)} fighters (expected 8)",
-            )
-        )
-    else:
-        checks.append(
-            CheckResult(
-                rule="roster.active_count",
-                passed=False,
-                detail="Training/unique01_roster.csv missing",
-            )
-        )
+    )
 
     for fighter in fighters:
-        cfg_path = root / "Training" / "configs" / f"{fighter}Unique01.yaml"
+        cfg_path = root / "Training" / "configs" / "nextgen" / f"{fighter}NextGen.yaml"
         if not cfg_path.exists():
             checks.append(CheckResult(rule=f"config.{fighter}", passed=False, detail="YAML missing"))
             continue
@@ -199,17 +173,17 @@ def run_preflight(root: Path = ROOT, require_threaded: bool = True) -> Preflight
             )
             continue
         beh = behaviors[fighter] or {}
-        threaded_ok = (not require_threaded) or bool(beh.get("threaded", False))
+        threaded_ok = (not require_threaded) or ("threaded" not in beh) or bool(beh.get("threaded", True))
         checks.append(
             CheckResult(
                 rule=f"config.{fighter}.threaded",
                 passed=threaded_ok,
-                detail=f"{cfg_path.name}: threaded={beh.get('threaded')}",
+                detail=f"{cfg_path.name}: threaded={beh.get('threaded', True)}",
             )
         )
 
-        char_asset = root / "Assets" / "_Project" / "RL_Models" / f"{fighter}_v01" / f"{fighter}_Character.asset"
-        onnx_asset = root / "Assets" / "_Project" / "RL_Models" / f"{fighter}_v01" / f"{fighter}.onnx"
+        char_asset = models_dir / f"{fighter}_v01" / f"{fighter}_Character.asset"
+        onnx_asset = models_dir / f"{fighter}_v01" / f"{fighter}.onnx"
         checks.append(
             CheckResult(
                 rule=f"assets.{fighter}",

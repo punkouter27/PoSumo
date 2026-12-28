@@ -172,18 +172,15 @@ namespace PoSumo
                 Corner(menu, layer, false, true);
             }
 
-            // BOTTOM-LEFT — the agent telemetry stream.
-            //
-            // One live line about the fighters (arena) or the loaded brains
-            // (bracket), refreshed with the frame rate. When a debug panel exists
-            // the line IS its button: a phone has no TAB key, and the old "DBG"
-            // chip was the only on-screen way in. Still named DebugToggle, because
-            // HudOverflowAudit.Corners asserts the corner names.
+            // BOTTOM-LEFT — developer telemetry stream hidden from casual players (#18).
+            // Retained as a named corner element (display:none) so HudOverflowAudit.Corners
+            // stays satisfied; F3 or Tab Diagnostics opens Fighter Debug cleanly.
             if (onDebug != null)
             {
                 _debugButton = Systems_UiKit.StreamButton(InvokeDebug);
                 _debugButton.name = "DebugToggle";
                 _debugButton.style.maxWidth = Length.Percent(70);
+                _debugButton.style.display = DisplayStyle.None;
                 Corner(_debugButton, layer, true, false);
             }
             else
@@ -194,6 +191,7 @@ namespace PoSumo
                 _streamLabel.style.height = Systems_UiKit.TOUCH_MIN;
                 _streamLabel.style.unityTextAlign = TextAnchor.MiddleLeft;
                 _streamLabel.style.maxWidth = Length.Percent(70);
+                _streamLabel.style.display = DisplayStyle.None;
                 Corner(_streamLabel, layer, true, false);
             }
         }

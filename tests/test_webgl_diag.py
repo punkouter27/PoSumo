@@ -70,3 +70,12 @@ def test_page_caches_one_probe_round_per_tab_and_build(tmp_path):
     # ?fresh skips the cache and probes again; the page links to it.
     assert "has('fresh')" in page
     assert 'href="/diag?fresh"' in page
+
+
+def test_local_preview_handles_missing_x_commit_gracefully(tmp_path):
+    _, checks = webgl_diag.load_checks()
+    page = webgl_diag.render("PoSumo", "261228", checks, "abc123def456")
+    assert "isLocal" in page
+    assert "Local preview" in page
+    assert "abc123def456" in page
+    assert "Missing " in page

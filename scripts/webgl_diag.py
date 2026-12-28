@@ -67,6 +67,7 @@ def render(game: str, stamp: str, checks: list[dict], build: str = "") -> str:
     rows = json.dumps(checks)
     title = html.escape(game)
     key = json.dumps(f"po-diag-{game}-{stamp}-{build}")
+    footer_text = f"v{html.escape(stamp)}" + (f" &middot; {html.escape(build)}" if build else "")
     return f"""<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>{title} - System status</title>
@@ -90,10 +91,11 @@ footer{{flex:0 0 20px;display:flex;justify-content:flex-end;align-items:center;p
 <section><h2>Services</h2><div id="Services"></div></section>
 <p class="note">Every row is probed live from this browser (latency in ms); one round is kept {CACHE_SECONDS} s in this tab.
 <span id="age"></span> <a href="/diag?fresh">Re-check now</a></p></main>
-<footer>v{html.escape(stamp)}</footer>
+<footer>{footer_text}</footer>
 <script>
 const checks = {rows};
 const KEY = {key}, MAX_AGE_MS = {CACHE_SECONDS} * 1000;
+const isLocal = ['localhost', '127.0.0.1', '::1', '[::1]'].includes(location.hostname);
 const fresh = new URLSearchParams(location.search).has('fresh');
 let cached = null;
 try {{
@@ -139,6 +141,7 @@ if (cached) {{
         const ms = Math.round(performance.now() - t0) + ' ms';
         if (!c.header) return done(st, i + 1, r.ok, (r.ok ? 'OK ' : 'HTTP ' + r.status + ' ') + ms);
         const v = r.headers.get(c.header) || '';
+        if (r.ok && !v && isLocal) return done(st, i + 1, true, 'Local preview (' + ms + ')');
         done(st, i + 1, r.ok && v.length > 0, r.ok ? (v ? v.slice(0, 7) + ' (' + ms + ')' : 'Missing ' + c.header) : 'HTTP ' + r.status + ' ' + ms);
       }})
       .catch(e => done(st, i + 1, false, 'Unreachable (' + Math.round(performance.now() - t0) + ' ms)'));

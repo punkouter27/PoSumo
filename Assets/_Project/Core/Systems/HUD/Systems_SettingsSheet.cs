@@ -42,7 +42,7 @@ namespace PoSumo
 
         private readonly Button[] _tabButtons = new Button[TAB_COUNT];
         private readonly VisualElement[] _tabBodies = new VisualElement[TAB_COUNT];
-        private readonly Button[] _densityButtons = new Button[3];
+        private readonly Button[] _densityButtons = new Button[2];
         private readonly VisualElement _footer;
         private Button _muteButton;
         private Button _hapticsButton;
@@ -330,10 +330,8 @@ namespace PoSumo
             // What the choice means, and when it lands: the HUD is built once per
             // bout, so a change made mid-fight shows from the next one.
             string shows = current == Systems_HudDensity.Level.Full
-                ? "Everything: adds damage figures and stamina history."
-                : current == Systems_HudDensity.Level.Broadcast
-                    ? "Adds commentary, the fighter card and win chance."
-                    : "Score, mat and stamina only.";
+                ? "Adds commentary, win odds, and body-damage figures."
+                : "Clean: score, stamina, and mat only.";
             _densityNote.text = shows + " Applies from the next bout.";
         }
 

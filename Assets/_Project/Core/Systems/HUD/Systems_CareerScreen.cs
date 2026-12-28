@@ -17,6 +17,14 @@ namespace PoSumo
 
         private readonly Agent_CharacterDefinition[] _roster;
         private readonly VisualElement _view;
+        private bool _compactPortrait;
+
+        public void SetCompactPortrait(bool compact)
+        {
+            if (_compactPortrait == compact) return;
+            _compactPortrait = compact;
+            Rebuild();
+        }
 
         private sealed class RowData
         {
@@ -49,8 +57,15 @@ namespace PoSumo
                 return;
             }
 
+            int colPlace = _compactPortrait ? 30 : COL_PLACE;
+            int colElo = _compactPortrait ? 58 : COL_ELO;
+            int colRecord = _compactPortrait ? 60 : COL_RECORD;
+            int colTitles = _compactPortrait ? 48 : COL_TITLES;
+            int cellFont = _compactPortrait ? Systems_UiKit.FONT_MICRO : Systems_UiKit.FONT_SMALL;
+            int colGap = _compactPortrait ? Systems_UiKit.SPACE_1 : Systems_UiKit.SPACE_2;
+
             VisualElement card = Systems_UiKit.Card(Systems_UiKit.Ink, Systems_UiKit.RADIUS_SM);
-            card.Pad(Systems_UiKit.SPACE_3, Systems_UiKit.SPACE_2);
+            card.Pad(_compactPortrait ? Systems_UiKit.SPACE_2 : Systems_UiKit.SPACE_3, Systems_UiKit.SPACE_2);
             _view.Add(card);
 
             VisualElement header = Systems_UiKit.Row();
@@ -58,11 +73,11 @@ namespace PoSumo
             header.style.paddingBottom = Systems_UiKit.SPACE_1;
             header.style.borderBottomWidth = 1;
             header.style.borderBottomColor = Systems_UiKit.Track;
-            header.Add(FixedCell("#", COL_PLACE, TextAnchor.MiddleLeft, Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true));
+            header.Add(FixedCell("#", colPlace, TextAnchor.MiddleLeft, Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true, colGap));
             header.Add(FlexNameCell("FIGHTER", Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true));
-            header.Add(FixedCell("ELO", COL_ELO, TextAnchor.MiddleRight, Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true));
-            header.Add(FixedCell("W-L", COL_RECORD, TextAnchor.MiddleRight, Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true));
-            header.Add(FixedCell("TITLES", COL_TITLES, TextAnchor.MiddleRight, Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true));
+            header.Add(FixedCell("ELO", colElo, TextAnchor.MiddleRight, Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true, colGap));
+            header.Add(FixedCell("W-L", colRecord, TextAnchor.MiddleRight, Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true, colGap));
+            header.Add(FixedCell("TITLES", colTitles, TextAnchor.MiddleRight, Systems_UiKit.FONT_MICRO, Systems_UiKit.TextLow, true, colGap));
             card.Add(header);
 
             for (int i = 0; i < rows.Count; i++)
@@ -75,16 +90,16 @@ namespace PoSumo
                 row.style.paddingTop = 4;
                 row.style.paddingBottom = 4;
 
-                row.Add(FixedCell($"#{i + 1}", COL_PLACE, TextAnchor.MiddleLeft,
-                                  Systems_UiKit.FONT_SMALL, leader ? Systems_UiKit.Gold : Systems_UiKit.TextLow, leader));
+                row.Add(FixedCell($"#{i + 1}", colPlace, TextAnchor.MiddleLeft,
+                                  cellFont, leader ? Systems_UiKit.Gold : Systems_UiKit.TextLow, leader, colGap));
                 row.Add(FlexNameCell(item.Name.ToUpperInvariant(),
-                                     Systems_UiKit.FONT_SMALL, item.Color, true));
-                row.Add(FixedCell(Mathf.RoundToInt(item.Elo).ToString(), COL_ELO, TextAnchor.MiddleRight,
-                                  Systems_UiKit.FONT_SMALL, Systems_UiKit.Gold, true));
-                row.Add(FixedCell($"{item.Wins}-{item.Losses}", COL_RECORD, TextAnchor.MiddleRight,
-                                  Systems_UiKit.FONT_SMALL, Systems_UiKit.TextMid, false));
-                row.Add(FixedCell(item.Titles > 0 ? item.Titles.ToString() : "—", COL_TITLES, TextAnchor.MiddleRight,
-                                  Systems_UiKit.FONT_SMALL, item.Titles > 0 ? Systems_UiKit.TextHi : Systems_UiKit.TextLow, false));
+                                     cellFont, item.Color, true));
+                row.Add(FixedCell(Mathf.RoundToInt(item.Elo).ToString(), colElo, TextAnchor.MiddleRight,
+                                  cellFont, Systems_UiKit.Gold, true, colGap));
+                row.Add(FixedCell($"{item.Wins}-{item.Losses}", colRecord, TextAnchor.MiddleRight,
+                                  cellFont, Systems_UiKit.TextMid, false, colGap));
+                row.Add(FixedCell(item.Titles > 0 ? item.Titles.ToString() : "—", colTitles, TextAnchor.MiddleRight,
+                                  cellFont, item.Titles > 0 ? Systems_UiKit.TextHi : Systems_UiKit.TextLow, false, colGap));
                 card.Add(row);
             }
         }
@@ -146,15 +161,16 @@ namespace PoSumo
             return rows;
         }
 
-        private static Label FixedCell(string text, int width, TextAnchor align, int fontSize, Color color, bool bold)
+        private static Label FixedCell(string text, int width, TextAnchor align, int fontSize, Color color, bool bold, int leftMargin = Systems_UiKit.SPACE_2)
         {
             Label label = Systems_UiKit.Text(text, fontSize, color, bold);
             label.style.width = width;
             label.style.flexShrink = 0;
+            label.style.whiteSpace = WhiteSpace.NoWrap;
             label.style.unityTextAlign = align;
             if (align == TextAnchor.MiddleRight)
             {
-                label.style.marginLeft = Systems_UiKit.SPACE_2;
+                label.style.marginLeft = leftMargin;
             }
             return label;
         }
@@ -164,7 +180,10 @@ namespace PoSumo
             Label label = Systems_UiKit.Text(text, fontSize, color, bold);
             label.style.flexGrow = 1;
             label.style.flexShrink = 1;
+            label.style.minWidth = 40;
+            label.style.whiteSpace = WhiteSpace.NoWrap;
             label.style.overflow = Overflow.Hidden;
+            label.style.textOverflow = TextOverflow.Ellipsis;
             label.style.unityTextAlign = TextAnchor.MiddleLeft;
             return label;
         }

@@ -57,8 +57,9 @@ namespace PoSumo
         /// The view of the fight is never allowed below this share of the panel.
         private const int STAGE_MIN_PERCENT = 45;
 
-        /// And the live strip is never allowed above this share of it.
+        /// And the live strip is never allowed above this share of it (expands slightly when 1P touch pad is active).
         private const int DOCK_MAX_PERCENT = 28;
+        private const int DOCK_MAX_PERCENT_TOUCH = 36;
 
         private UIDocument _document;
         private VisualElement _backdrop;
@@ -258,6 +259,15 @@ namespace PoSumo
                 Dock.style.maxWidth = landscape
                     ? new StyleLength(spec.MaxContentWidthPx)
                     : new StyleLength(StyleKeyword.None);
+            }
+        }
+
+        /// Expands dock maxHeight slightly on portrait when 1P virtual touch controls are shown so buttons never clip.
+        public void SetTouchPadActive(bool active)
+        {
+            if (Dock != null)
+            {
+                Dock.style.maxHeight = Length.Percent(active ? DOCK_MAX_PERCENT_TOUCH : DOCK_MAX_PERCENT);
             }
         }
 

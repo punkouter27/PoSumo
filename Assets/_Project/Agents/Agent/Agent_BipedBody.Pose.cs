@@ -149,6 +149,21 @@ namespace PoSumo
             }
         }
 
+        /// Releases any held mawashi/arm grips with a short cooldown without suppressing future grips.
+        public void ReleaseAllGripsWithCooldown(float cooldownSeconds = 0.65f)
+        {
+            EnsureGrips();
+            if (_grips == null) return;
+            for (int i = 0; i < _grips.Length; i++)
+            {
+                if (_grips[i] != null)
+                {
+                    _grips[i].SuppressGrip = false;
+                    _grips[i].ReleaseWithCooldown(cooldownSeconds);
+                }
+            }
+        }
+
         /// Opt-in grip intent control (used only when Agent_Biped.beltGripActions is enabled).
         /// A false intent suppresses re-grabbing and releases any held mawashi with cooldown.
         public void SetBeltGripIntent(bool holdNear, bool holdFar, float releaseCooldown = 0.35f)

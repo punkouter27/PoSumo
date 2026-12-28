@@ -190,14 +190,50 @@ namespace PoSumo
 
             Label name = Systems_UiKit.Text("", TREE_FONT_NAME, Systems_UiKit.TextHi, true);
             name.style.unityTextAlign = TextAnchor.MiddleCenter;
+            name.style.whiteSpace = WhiteSpace.NoWrap;
+            name.style.overflow = Overflow.Hidden;
+            name.style.textOverflow = TextOverflow.Ellipsis;
+            name.style.maxWidth = Length.Percent(96);
             name.NoPick();
             chip.Add(name);
 
             Label elo = Systems_UiKit.Text("", TREE_FONT_ELO, Systems_UiKit.TextLow);
             elo.style.unityTextAlign = TextAnchor.MiddleCenter;
+            elo.style.whiteSpace = WhiteSpace.NoWrap;
             elo.NoPick();
             chip.Add(elo);
             return chip;
+        }
+
+        /// Scales tree chip portraits and typography cleanly for narrow portrait (450x800) vs desktop landscape.
+        private void ApplyResponsiveTreeMetrics(bool portrait)
+        {
+            int face = portrait ? 22 : TREE_FACE;
+            int champFace = portrait ? 42 : TREE_FACE_CHAMPION;
+            int nameFont = portrait ? 11 : TREE_FONT_NAME;
+            int eloFont = portrait ? 10 : TREE_FONT_ELO;
+
+            for (int i = 0; i < _seedSlots.Count; i++)
+            {
+                StyleTreeChip(_seedSlots[i], face, nameFont, eloFont);
+            }
+            for (int i = 0; i < _winnerSlots.Count; i++)
+            {
+                int match = (int)_winnerSlots[i].userData;
+                int f = match == Systems_TournamentState.FINAL_MATCH ? champFace : face;
+                StyleTreeChip(_winnerSlots[i], f, nameFont, eloFont);
+            }
+        }
+
+        private static void StyleTreeChip(VisualElement chip, int faceSize, int nameFont, int eloFont)
+        {
+            if (chip == null || chip.childCount < 3) return;
+            VisualElement face = chip[0];
+            face.style.width = faceSize;
+            face.style.height = faceSize;
+            face.Round(faceSize / 2);
+            chip[1].style.fontSize = nameFont;
+            chip[2].style.fontSize = eloFont;
         }
 
         /// Repaint one tree chip in place (rebuilding would lose its drag callback).
@@ -683,6 +719,22 @@ namespace PoSumo
         {
             if (!_dragging) return;
             MoveGhost(evt.position);
+            int hovered = SeedSlotUnder(evt.position);
+            if (hovered != _dragHoverSlot)
+            {
+                _dragHoverSlot = hovered;
+                PaintDragHover();
+            }
+        }
+
+        private void PaintDragHover()
+        {
+            for (int i = 0; i < _seedSlots.Count; i++)
+            {
+                int seed = (int)_seedSlots[i].userData;
+                bool isHover = _dragging && seed == _dragHoverSlot && seed != _dragSeedIndex;
+                Outline(_seedSlots[i], isHover);
+            }
         }
 
         private void MoveGhost(Vector3 position)
@@ -697,6 +749,7 @@ namespace PoSumo
         {
             if (!_dragging) return;
             _dragging = false;
+            _dragHoverSlot = -1;
             _dragGhost.style.display = DisplayStyle.None;
             _root.ReleasePointer(evt.pointerId);
 
@@ -714,10 +767,10 @@ namespace PoSumo
                     // the target (a fighter, or a bye) takes its old slot.
                     Systems_TournamentState.PlaceSeed(target, _dragCharacter);
                 }
-                Refresh();
             }
             _dragSeedIndex = -1;
             _dragCharacter = null;
+            Refresh();
         }
 
         private int SeedSlotUnder(Vector2 position)

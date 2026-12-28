@@ -2,18 +2,18 @@
 
 > **Update 2026-12-07 (8-fighter roster trim).** Consolidated from 16 down to the **best 8 RL-trained fighters** matching the 8-slot tournament bracket (`Systems_TournamentState.SEED_COUNT = 8`, 0 BYEs): the 4 flagship fighters with 7-mood HD face art and recorded voice banks (**Matt**, **Grandma**, **Nick**, **Kim**) plus the top 4 Unique01 fighters ranked by face texture sharpness and training/bracket performance (**Porto**, **Josh**, **Sokol**, **Dupee**). Removed `Alan`, `Baily`, `Brendan`, `Decoy`, `Manzi`, `Maya`, `Tong`, `Velez`.
 >
-> **Pending Training (2026-12-19):** All 8 shipped `.onnx` brains below remain active (`53/55` obs, `14` actions). Next-gen clever-AI brains (`75` obs / `17` actions / LSTM + Curiosity) still need full training (`Grandma` pilot checkpointed at `799,930` steps; remaining 7 fighters + 3 exploiters queued) — see `docs/project-notes.md` and `Training/Run-NextGen.ps1`.
+> **Update 2026-12-28 (Next-Gen LSTM Roster Deployed).** All 8 fighters below run their own trained **2.5M-step next-gen LSTM** brains (`75` obs / `17` actions / Curiosity), deployed in commit `8c6f3e3`. Three optional phase-specialist brains (`Tachiai`, `EdgeDefense`, `Recovery`) also ship under `Assets/_Project/Data/Resources/Specialists/` (opt-in via `Systems_PolicyDirector.SpecialistHandoverOverride`, OFF by default so each fighter keeps its own LSTM hidden state and identity).
 
 | # | Fighter | Behavior | Folder | Brain | Face Art & Highlights |
 |---|---|---|---|---|---|
-| 1 | MATT | `Matt` | `Matt_v01` | own (`Matt.onnx`, 1.60M Unique01) | 7 real HD multi-mood faces + real voices |
-| 2 | GRANDMA | `Grandma` | `Grandma_v01` | own (`Grandma.onnx`, 1.70M Unique01) | 7 real HD multi-mood faces + real voices (reference) |
-| 3 | NICK | `Nick` | `Nick_v01` | own (`Nick.onnx`, 1.57M Unique01) | 7 real HD multi-mood faces + real voices |
-| 4 | KIM | `Kim` | `Kim_v01` | own (`Kim.onnx`, 1.65M Unique01) | 7 real HD multi-mood faces + real voices (heavyweight) |
-| 5 | PORTO | `Porto` | `Porto_v01` | own (`Porto.onnx`, 1.55M Unique01) | Crisp portrait (68 KB); Unique01 Bracket Champion |
-| 6 | JOSH | `Josh` | `Josh_v01` | own (`Josh.onnx`, 1.57M Unique01) | Sharpest portrait (73 KB); opportunist R16 winner |
-| 7 | SOKOL | `Sokol` | `Sokol_v01` | own (`Sokol.onnx`, 1.675M Unique01) | Crisp bearded portrait (62 KB); scrambler |
-| 8 | DUPEE | `Dupee` | `Dupee_v01` | own (`Dupee.onnx`, 1.675M Unique01) | Sharp portrait (62 KB); bulldozer Quarterfinalist |
+| 1 | MATT | `Matt` | `Matt_v01` | own (`Matt.onnx`, 2.5M NextGen LSTM) | 7 real HD multi-mood faces + real voices |
+| 2 | GRANDMA | `Grandma` | `Grandma_v01` | own (`Grandma.onnx`, 2.5M NextGen LSTM) | 7 real HD multi-mood faces + real voices (reference) |
+| 3 | NICK | `Nick` | `Nick_v01` | own (`Nick.onnx`, 2.5M NextGen LSTM) | 7 real HD multi-mood faces + real voices |
+| 4 | KIM | `Kim` | `Kim_v01` | own (`Kim.onnx`, 2.5M NextGen LSTM) | 7 real HD multi-mood faces + real voices (heavyweight) |
+| 5 | PORTO | `Porto` | `Porto_v01` | own (`Porto.onnx`, 2.5M NextGen LSTM) | Crisp portrait (68 KB); Unique01 Bracket Champion |
+| 6 | JOSH | `Josh` | `Josh_v01` | own (`Josh.onnx`, 2.5M NextGen LSTM) | Sharpest portrait (73 KB); opportunist R16 winner |
+| 7 | SOKOL | `Sokol` | `Sokol_v01` | own (`Sokol.onnx`, 2.5M NextGen LSTM) | Crisp bearded portrait (62 KB); scrambler |
+| 8 | DUPEE | `Dupee` | `Dupee_v01` | own (`Dupee.onnx`, 2.5M NextGen LSTM) | Sharp portrait (62 KB); bulldozer Quarterfinalist |
 
 ## Faces and voices (2026-11-10)
 
@@ -75,6 +75,6 @@ the authority — this table said "teal" for Kim while her asset has been purple
 5. Deploy with a `PoSumo/Deploy <Name> Brain` entry, then add the character to
    `Systems_TournamentBracket._roster` in `SCN_TOURNAMENT`.
 
-The **53/55**-observation / 14-action contract must stay identical across all
+The **75**-observation / **17**-action next-gen contract (base `Agent_Biped.ObservationCount` + enabled flags) must stay identical across all
 fighters so any pair can share an arena.
-`Agent_Biped.ObservationCount` and `Agent_Biped.ActionCount` are the authority, not prose.
+`Agent_Biped.ResolvedObservationCount` and `Agent_Biped.ResolvedActionCount` are the authority, not prose.

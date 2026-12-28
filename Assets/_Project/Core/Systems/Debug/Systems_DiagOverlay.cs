@@ -43,14 +43,25 @@ namespace PoSumo
         private VisualElement _root;
         private Button _button;
         private VisualElement _panel;
-        private Label _fps, _reward, _latency, _stage, _demo, _bench;
+        private Label _fps, _reward, _latency, _stage, _aiPhys, _demo, _bench;
         private Button _benchButton;
+        private Button _debugButton;
         private readonly StringBuilder _sb = new StringBuilder(160);
 
         private int _frames;
         private float _elapsed;
         private float _refreshTimer;
         private float _shownFps;
+        private bool _hiddenByDemo;
+        private bool _lastTouchButtonShown;
+
+        // Local simulation speed benchmark state (uses Systems_TimeScaleArbiter.Layer.Benchmark).
+        private bool _benchRunning;
+        private float _benchElapsedReal;
+        private int _benchFixedTicks;
+        private int _benchDecisionsStart;
+        private int _benchAgentCount;
+        private string _benchResultText = "press the button during a bout";
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.AfterSceneLoad)]
         private static void Bootstrap()
@@ -86,9 +97,25 @@ namespace PoSumo
             Build();
         }
 
+        private void OnDisable()
+        {
+            StopBenchmark(restoreOnly: true);
+        }
+
         private void OnDestroy()
         {
+            StopBenchmark(restoreOnly: true);
             if (Instance == this) Instance = null;
+        }
+
+        /// True when a touch / mobile / narrow portrait viewport needs an on-screen DIAG button (Po Game Standard C12).
+        public static bool ShouldShowCornerButton()
+        {
+            if (Application.isMobilePlatform) return true;
+#if ENABLE_INPUT_SYSTEM
+            if (Touchscreen.current != null) return true;
+#endif
+            return Screen.height > Screen.width && Screen.width > 0;
         }
 
         /// The root of this overlay's document, so demo mode can leave it shown
@@ -122,8 +149,7 @@ namespace PoSumo
             _button.style.backgroundColor = PanelBg;
             SetBorder(_button, PanelLine, 1, 8);
             _button.focusable = false;
-            // Hidden by default to keep top-left corner clutter-free; toggle via Tab or Inspector.
-            _button.style.display = DisplayStyle.None;
+            SyncButtonVisibility(force: true);
             _root.Add(_button);
 
             _panel = new VisualElement { name = "DiagPanel" };
@@ -147,9 +173,10 @@ namespace PoSumo
             _reward = Row("Episode reward");
             _latency = Row("Inference latency");
             _stage = Row("Curriculum stage");
+            _aiPhys = Row("AI & physics");
             _demo = Row("Demo mode");
             _bench = Row("Sim speed");
-            _bench.text = "press the button during a bout";
+            _bench.text = _benchResultText;
             _benchButton = new Button(RunBenchmark) { text = "BENCHMARK SIM SPEED", name = "BenchmarkButton" };
             _benchButton.style.marginTop = 8;
             _benchButton.style.marginLeft = 0;
@@ -161,6 +188,23 @@ namespace PoSumo
             SetBorder(_benchButton, Accent, 1, 8);
             _benchButton.focusable = false;
             _panel.Add(_benchButton);
+
+            _debugButton = new Button(() =>
+            {
+                SetVisible(false);
+                FindAnyObjectByType<Systems_AgentDebug>()?.Toggle();
+            }) { text = "FIGHTER DEBUG (F3)", name = "DiagFighterDebugButton" };
+            _debugButton.style.marginTop = 6;
+            _debugButton.style.marginLeft = 0;
+            _debugButton.style.height = Systems_UiKit.TOUCH_MIN;
+            _debugButton.style.fontSize = Systems_UiKit.FONT_MICRO;
+            _debugButton.style.unityFontStyleAndWeight = FontStyle.Bold;
+            _debugButton.style.color = TextMuted;
+            _debugButton.style.backgroundColor = PanelBg;
+            SetBorder(_debugButton, PanelLine, 1, 8);
+            _debugButton.focusable = false;
+            _panel.Add(_debugButton);
+
             _panel.style.display = DisplayStyle.None;
             _root.Add(_panel);
         }
@@ -206,20 +250,84 @@ namespace PoSumo
 
         private void RunBenchmark()
         {
+            if (_benchRunning)
+            {
+                StopBenchmark(restoreOnly: false);
+                return;
+            }
+            Agent_Biped[] fighters = FindObjectsByType<Agent_Biped>();
+            if (fighters.Length == 0)
+            {
+                _benchResultText = "start a bout first to benchmark sim speed";
+                if (_bench != null) _bench.text = _benchResultText;
+                return;
+            }
+            _benchRunning = true;
+            _benchElapsedReal = 0f;
+            _benchFixedTicks = 0;
+            _benchDecisionsStart = Systems_InferenceClock.Samples;
+            _benchAgentCount = fighters.Length;
+            float scale = _settings != null ? Mathf.Max(1f, _settings.benchmarkTimeScale) : 20f;
+            Systems_TimeScaleArbiter.Set(Systems_TimeScaleArbiter.Layer.Benchmark, scale);
+            if (_benchButton != null) _benchButton.text = "STOP BENCHMARK";
+            _benchResultText = $"running ({_settings.benchmarkSeconds:0.0}s at {scale:0}x timeScale)...";
+            if (_bench != null) _bench.text = _benchResultText;
             _refreshTimer = float.MaxValue;
+        }
+
+        private void StopBenchmark(bool restoreOnly)
+        {
+            if (!_benchRunning) return;
+            _benchRunning = false;
+            Systems_TimeScaleArbiter.Clear(Systems_TimeScaleArbiter.Layer.Benchmark);
+            if (_benchButton != null) _benchButton.text = "BENCHMARK SIM SPEED";
+            if (restoreOnly) return;
+
+            float secs = Mathf.Max(0.05f, _benchElapsedReal);
+            float physPerSec = _benchFixedTicks / secs;
+            int decisions = Mathf.Max(0, Systems_InferenceClock.Samples - _benchDecisionsStart);
+            float decPerSec = decisions / secs;
+            float envStepsPerSec = physPerSec * Mathf.Max(1, _benchAgentCount);
+            _benchResultText =
+                $"{physPerSec:0} phys/s · {envStepsPerSec:0} env/s · {decPerSec:0} dec/s ({secs:0.1}s, local sim speed)\n" +
+                $"{SystemInfo.processorType} ({SystemInfo.processorCount} cores) · {SystemInfo.graphicsDeviceName}";
+            if (_bench != null) _bench.text = _benchResultText;
+        }
+
+        private void FixedUpdate()
+        {
+            if (_benchRunning)
+            {
+                _benchFixedTicks++;
+            }
         }
 
         public void SetVisible(bool visible)
         {
+            if (Visible == visible) return;
             Visible = visible;
+            if (Visible)
+            {
+                var dbg = FindAnyObjectByType<Systems_AgentDebug>();
+                if (dbg != null) dbg.SetVisible(false);
+            }
             if (_panel != null) _panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             _refreshTimer = float.MaxValue;   // refresh on the next frame
         }
 
-        /// Demo mode hides the corner button with the rest of the HUD.
+        /// Demo mode hides the corner button with the rest of the HUD, then restores its natural responsive state.
         public void SetButtonShown(bool shown)
         {
-            if (_button != null) _button.style.display = shown ? DisplayStyle.Flex : DisplayStyle.None;
+            _hiddenByDemo = !shown;
+            SyncButtonVisibility(force: true);
+        }
+
+        private void SyncButtonVisibility(bool force)
+        {
+            bool show = !_hiddenByDemo && ShouldShowCornerButton();
+            if (!force && show == _lastTouchButtonShown) return;
+            _lastTouchButtonShown = show;
+            if (_button != null) _button.style.display = show ? DisplayStyle.Flex : DisplayStyle.None;
         }
 
         private void Update()
@@ -228,6 +336,21 @@ namespace PoSumo
 
             // The panel is rebuilt when a scene change took the document's tree away.
             if (_document != null && _document.rootVisualElement != _root) Build();
+            SyncButtonVisibility(force: false);
+
+            if (_benchRunning)
+            {
+                _benchElapsedReal += Time.unscaledDeltaTime;
+                float duration = _settings != null ? Mathf.Max(0.5f, _settings.benchmarkSeconds) : 3f;
+                if (_benchElapsedReal >= duration)
+                {
+                    StopBenchmark(restoreOnly: false);
+                }
+                else if (_bench != null)
+                {
+                    _bench.text = $"benchmarking... {_benchElapsedReal:0.1}/{duration:0.1}s ({_benchFixedTicks} ticks)";
+                }
+            }
 
 #if ENABLE_INPUT_SYSTEM
             Keyboard keyboard = Keyboard.current;
@@ -263,10 +386,21 @@ namespace PoSumo
             _reward.text = _sb.Length > 0 ? _sb.ToString() : "no fighters in this scene";
 
             _latency.text = Systems_InferenceClock.Samples > 0
-                ? $"{Systems_InferenceClock.AverageMs:0.00} ms avg  ({Mathf.Min(Systems_InferenceClock.Samples, Systems_InferenceClock.Window)} decisions)"
+                ? $"{Systems_InferenceClock.AverageMs:0.00} ms avg · p95 {Systems_InferenceBackend.LatencyP95Ms:0.00} ms ({Mathf.Min(Systems_InferenceClock.Samples, Systems_InferenceClock.Window)} dec)"
                 : "-- (no decision yet)";
 
             _stage.text = StageText(fighters);
+
+            if (_aiPhys != null)
+            {
+                Systems_GameMatchManager mgr = Systems_GameMatchManager.Instance;
+                Systems_PolicyDirector dir = FindAnyObjectByType<Systems_PolicyDirector>();
+                int nan = 0;
+                for (int i = 0; i < fighters.Length; i++) nan += fighters[i].NanInfCount;
+                string phase = dir != null ? $"{dir.PhaseA}/{dir.PhaseB}" : "menu";
+                string stall = mgr != null ? $"stall {mgr.StalemateSeconds:0.0}s · osc {mgr.OscillationRate:0.0}Hz" : "idle";
+                _aiPhys.text = $"{Systems_InferenceBackend.ActiveBackendSummary} · {phase} · {stall} · NaN {nan}";
+            }
 
             Systems_DemoMode demo = Systems_DemoMode.Instance;
             _demo.text = demo == null ? "off"

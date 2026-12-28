@@ -14,81 +14,30 @@ namespace PoSumo.EditorTools
     /// full reimport.
     public static class BuildTrainingEnv
     {
-        // One entry per surviving training scene, named <Name>Env to match the
-        // scene it builds. Env builds are disposable — they are gitignored and
-        // rebuilt from here, so retired ones are deleted rather than kept.
-        [MenuItem("PoSumo/Build Nick Training Env")]
-        public static void BuildNick()
-        {
-            Build("Assets/_Project/Scenes/Training/SCN_TRAIN_NICK.unity", "Builds/NickEnv/NickEnv.exe");
-        }
+        private const string UNIFIED_TRAIN_SCENE = "Assets/_Project/Scenes/Training/SCN_TRAIN_MATT.unity";
 
-        [MenuItem("PoSumo/Build Kim Training Env")]
-        public static void BuildKim()
-        {
-            Build("Assets/_Project/Scenes/Training/SCN_TRAIN_KIM.unity", "Builds/KimEnv/KimEnv.exe");
-        }
-
-        [MenuItem("PoSumo/Build Matt Training Env")]
-        public static void BuildMatt()
-        {
-            Build("Assets/_Project/Scenes/Training/SCN_TRAIN_MATT.unity", "Builds/MattEnv/MattEnv.exe");
-        }
-
-        // Menu label, method and output path follow the FIGHTER (Grandma); the
-        // scene was renamed off its legacy STANDARD spelling on 2026-09-22 and
-        // is now SCN_TRAIN_GRANDMA, matching every doc and diagram. The output
-        // path is the one that matters for
-        // training: Start-StaminaExtension.ps1 derives `Builds/<Name>Env` from
-        // the fighter name and fails if the exe is not where it predicts.
-        [MenuItem("PoSumo/Build Grandma Training Env")]
-        public static void BuildGrandma()
-        {
-            Build("Assets/_Project/Scenes/Training/SCN_TRAIN_GRANDMA.unity", "Builds/GrandmaEnv/GrandmaEnv.exe");
-        }
-
-        /// #12 Unified Parameterized Training Env: single headless binary hosting the
+        /// Unified Parameterized Training Env: single headless binary hosting the
         /// baseline training scene, parameterized at launch via `--env-args -posumoFighter <Name>`
         /// (Systems_TrainingFighter swaps character sheets and physics scales on load).
-        /// Cuts env build time by 75% (1 build instead of 4 donor builds).
         [MenuItem("PoSumo/Build Unified Training Env")]
         public static void BuildUnified()
         {
-            Build("Assets/_Project/Scenes/Training/SCN_TRAIN_MATT.unity", "Builds/PoSumoTrainEnv/PoSumoTrainEnv.exe");
+            Build(UNIFIED_TRAIN_SCENE, "Builds/PoSumoTrainEnv/PoSumoTrainEnv.exe");
         }
 
-        // The walk-school and recover-school env entries are gone. Walking is
-        // trained inside each fighter's unified scene now — a lane of walk-mode
-        // agents sharing the fighter's behavior name — so there is one env per
-        // fighter covering both tasks, not one per task per fighter.
-
-        // Linux headless env for cloud training (cloud-train.ps1). Batch mode only:
-        //   Unity.exe -batchmode -quit -projectPath . -executeMethod
-        //     PoSumo.EditorTools.BuildTrainingEnv.BuildLinuxFromCommandLine -posumoEnv Matt
-        // builds SCN_TRAIN_<NAME> to Builds/<Name>Env-linux/<Name>Env.x86_64, then switches the
-        // active target back to Windows so the Windows env builds above keep working (they assume
-        // it). Needs the "Linux Build Support (Mono)" editor module.
         public static void BuildLinuxFromCommandLine()
         {
             string[] args = System.Environment.GetCommandLineArgs();
             int index = System.Array.IndexOf(args, "-posumoEnv");
-            if (index < 0 || index + 1 >= args.Length)
+            string name = index >= 0 && index + 1 < args.Length ? args[index + 1] : "PoSumoTrain";
+            if (!System.IO.File.Exists(UNIFIED_TRAIN_SCENE))
             {
-                Debug.LogError("BUILD RESULT: Failed - pass -posumoEnv <Name> (Matt, Kim, Nick, Grandma).");
+                Debug.LogError($"BUILD RESULT: Failed - no training scene {UNIFIED_TRAIN_SCENE}.");
                 EditorApplication.Exit(1);
                 return;
             }
 
-            string name = args[index + 1];
-            string scenePath = $"Assets/_Project/Scenes/Training/SCN_TRAIN_{name.ToUpperInvariant()}.unity";
-            if (!System.IO.File.Exists(scenePath))
-            {
-                Debug.LogError($"BUILD RESULT: Failed - no training scene {scenePath}.");
-                EditorApplication.Exit(1);
-                return;
-            }
-
-            BuildSummary summary = Build(scenePath, $"Builds/{name}Env-linux/{name}Env.x86_64", BuildTarget.StandaloneLinux64);
+            BuildSummary summary = Build(UNIFIED_TRAIN_SCENE, $"Builds/{name}Env-linux/{name}Env.x86_64", BuildTarget.StandaloneLinux64);
             EditorUserBuildSettings.SwitchActiveBuildTarget(BuildTargetGroup.Standalone, BuildTarget.StandaloneWindows64);
             EditorApplication.Exit(summary.result == BuildResult.Succeeded ? 0 : 1);
         }

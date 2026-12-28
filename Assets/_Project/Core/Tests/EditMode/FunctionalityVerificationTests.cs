@@ -121,12 +121,111 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
+        public void SpacePauseGuard_DisablesSpacePauseWhenP1IsHumanControlled()
+        {
+            Assert.IsTrue(Systems_GameMatchManager.ShouldSpaceTogglePause(isMatchOver: false, p1HumanControlled: false));
+            Assert.IsFalse(Systems_GameMatchManager.ShouldSpaceTogglePause(isMatchOver: false, p1HumanControlled: true));
+            Assert.IsFalse(Systems_GameMatchManager.ShouldSpaceTogglePause(isMatchOver: true, p1HumanControlled: false));
+        }
+
+        [Test]
+        public void FormatRulesSummary_MatchesLiveTuningAndGrammar()
+        {
+            var tuning = ScriptableObject.CreateInstance<Systems_GameTuning>();
+            try
+            {
+                tuning.touchDownLoses = true;
+                tuning.shrinkStartSeconds = 0f;
+                tuning.stalemateFatigueBoost = 0.35f;
+                string single = Systems_GameMatchManager.FormatRulesSummary(tuning, 1);
+                StringAssert.Contains("soles touch the clay", single);
+                StringAssert.Contains("Single-round bout", single);
+                StringAssert.DoesNotContain("1 rounds", single);
+                StringAssert.DoesNotContain("mat closes in", single);
+
+                tuning.shrinkStartSeconds = 8f;
+                string multi = Systems_GameMatchManager.FormatRulesSummary(tuning, 3);
+                StringAssert.Contains("mat closes in", multi);
+                StringAssert.Contains("First to 3 rounds", multi);
+            }
+            finally
+            {
+                Object.DestroyImmediate(tuning);
+            }
+        }
+
+        [Test]
+        public void ComputeBoutSeed_IsDeterministicAndDistinctPerBracketSlot()
+        {
+            int b0a = Systems_GameMatchManager.ComputeBoutSeed(42, 0);
+            int b0b = Systems_GameMatchManager.ComputeBoutSeed(42, 0);
+            int b1 = Systems_GameMatchManager.ComputeBoutSeed(42, 1);
+            Assert.AreEqual(b0a, b0b);
+            Assert.AreNotEqual(b0a, b1);
+            Assert.Greater(b0a, 0);
+        }
+
+        [Test]
+        public void InferenceClock_ForwardsSamplesToInferenceBackendPercentiles()
+        {
+            Systems_InferenceClock.ResetWindow();
+            Systems_InferenceClock.Add(1.25f);
+            Systems_InferenceClock.Add(2.50f);
+            Systems_InferenceBackend.RecomputeLatencyPercentiles();
+            Assert.GreaterOrEqual(Systems_InferenceBackend.LatencyMaxMs, 2.50f);
+            Assert.Greater(Systems_InferenceBackend.LatencyP50Ms, 0f);
+            Systems_InferenceClock.ResetWindow();
+        }
+
+        [Test]
         public void SweatDropletTexture_HasSoftTransparentCorners()
         {
             Texture2D tex = Systems_BodySurface.SweatDropletTexture();
             Assert.IsNotNull(tex);
             Assert.Less(tex.GetPixel(0, 0).a, 0.05f, "Sweat sprite corners must be transparent (no pale squares).");
             Assert.Greater(tex.GetPixel(tex.width / 2, tex.height / 2).a, 0.8f);
+        }
+
+        [Test]
+        public void WebGlSpriteMaskModule_IsPreservedByManifestAndLinkXml()
+        {
+            string projectRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, ".."));
+            string manifestPath = System.IO.Path.Combine(projectRoot, "Packages", "manifest.json");
+            string linkXmlPath = System.IO.Path.Combine(Application.dataPath, "_Project", "link.xml");
+
+            string manifest = System.IO.File.ReadAllText(manifestPath);
+            Assert.IsTrue(
+                manifest.Contains("\"com.unity.modules.tilemap\""),
+                "Unity 6's native SpriteMask module depends on Tilemap; removing com.unity.modules.tilemap strips SpriteMask in WebGL and breaks fighter construction.");
+
+            Assert.IsTrue(System.IO.File.Exists(linkXmlPath), "Assets/_Project/link.xml must exist to preserve runtime-only Unity modules.");
+            string linkXml = System.IO.File.ReadAllText(linkXmlPath);
+            Assert.IsTrue(
+                linkXml.Contains("UnityEngine.SpriteMaskModule"),
+                "Assets/_Project/link.xml must preserve UnityEngine.SpriteMaskModule.");
+        }
+
+        [Test]
+        public void TouchDownHold_IgnoresSingleFrameGrazeAndRequiresSustainedDown()
+        {
+            float hold = 0f;
+            Assert.IsFalse(Systems_GameMatchManager.AdvanceDownHold(true, false, 0.5f, ref hold));
+            Assert.AreEqual(0f, hold, 1e-5f);
+
+            // Brief 20 ms graze during clash must not instantly end the bout.
+            Assert.IsFalse(Systems_GameMatchManager.AdvanceDownHold(true, true, 0.02f, ref hold));
+            // Standing back up resets the hold timer.
+            Assert.IsFalse(Systems_GameMatchManager.AdvanceDownHold(false, true, 0.02f, ref hold));
+            Assert.AreEqual(0f, hold, 1e-5f);
+
+            // Continuous grounded contact >= DOWN_CONFIRM_SECONDS confirms knockdown loss.
+            bool lost = false;
+            for (int step = 0; step < 15; step++)
+            {
+                lost = Systems_GameMatchManager.AdvanceDownHold(true, true, 0.02f, ref hold);
+                if (lost) break;
+            }
+            Assert.IsTrue(lost);
         }
 
         private static int CountButtons(VisualElement el)

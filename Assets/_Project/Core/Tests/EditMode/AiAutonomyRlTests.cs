@@ -131,43 +131,6 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
-        public void SwissPlannerAndSelfPlayWeights_ConvergeAndNormalize()
-        {
-            var roster = new List<Systems_SwissTournamentPlanner.FighterStanding>
-            {
-                new Systems_SwissTournamentPlanner.FighterStanding("Matt", 1280f, 3, 0),
-                new Systems_SwissTournamentPlanner.FighterStanding("Grandma", 1265f, 2, 1),
-                new Systems_SwissTournamentPlanner.FighterStanding("Nick", 1230f, 2, 1),
-                new Systems_SwissTournamentPlanner.FighterStanding("Kim", 1215f, 1, 2),
-                new Systems_SwissTournamentPlanner.FighterStanding("Porto", 1190f, 1, 2),
-                new Systems_SwissTournamentPlanner.FighterStanding("Josh", 1180f, 1, 2),
-                new Systems_SwissTournamentPlanner.FighterStanding("Sokol", 1150f, 0, 3),
-                new Systems_SwissTournamentPlanner.FighterStanding("Dupee", 1140f, 0, 3),
-            };
-
-            var played = new HashSet<string>();
-            var r1 = Systems_SwissTournamentPlanner.GenerateNextRoundPairings(roster, played);
-            Assert.AreEqual(4, r1.Count);
-            foreach (var p in r1)
-            {
-                played.Add(Systems_SwissTournamentPlanner.CanonicalPairKey(p.FighterA, p.FighterB));
-            }
-
-            var r2 = Systems_SwissTournamentPlanner.GenerateNextRoundPairings(roster, played);
-            Assert.AreEqual(4, r2.Count);
-            foreach (var p in r2)
-            {
-                Assert.IsFalse(played.Contains(Systems_SwissTournamentPlanner.CanonicalPairKey(p.FighterA, p.FighterB)));
-            }
-
-            var weights = Systems_SwissTournamentPlanner.ComputeSelfPlayWeights(roster, "Matt");
-            Assert.AreEqual(7, weights.Count);
-            float sum = 0f;
-            for (int i = 0; i < weights.Count; i++) sum += weights[i].Weight;
-            Assert.AreEqual(1f, sum, 1e-4f);
-        }
-
-        [Test]
         public void KinematicsRingMemory_WrapsWithoutAllocationAndSavesTendencyLedgerAtomically()
         {
             var go = new GameObject("RingMemoryTest");

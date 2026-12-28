@@ -97,7 +97,8 @@ namespace PoSumo
             Add(ms);
         }
 
-        /// Adds one measurement to the rolling window (public for the EditMode test).
+        /// Adds one measurement to the rolling window (public for the EditMode test)
+        /// and forwards it to Systems_InferenceBackend so TAB Overlay and F7 Inspector agree.
         public static void Add(float ms)
         {
             if (!float.IsFinite(ms) || ms < 0f) return;
@@ -109,6 +110,7 @@ namespace PoSumo
             float sum = 0f;
             for (int i = 0; i < _filled; i++) sum += _ring[i];
             AverageMs = sum / _filled;
+            Systems_InferenceBackend.RecordDecisionLatencyMs(ms);
         }
 
         /// Clears the window (public for the EditMode test).
