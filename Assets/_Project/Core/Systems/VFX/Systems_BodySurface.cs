@@ -316,15 +316,13 @@ namespace PoSumo
         {
             Shader sh = Resources.Load<Shader>("Shaders/PoSumo_HeatShimmer") ?? Shader.Find("PoSumo/HeatShimmer");
             if (sh == null) return;
-            var go = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            go.name = "ThermalSweatSteam";
-            Collider col = go.GetComponent<Collider>();
-            if (col != null) Destroy(col);
+            var go = new GameObject("ThermalSweatSteam");
+            go.AddComponent<MeshFilter>().sharedMesh = Systems_ProceduralVenue.SharedUnitQuadMesh();
+            _steamQuad = go.AddComponent<MeshRenderer>();
             go.transform.SetParent(transform, false);
             go.transform.localScale = new Vector3(0.75f, 1.05f, 1f);
             _steamMaterial = new Material(sh);
             _steamMaterial.SetFloat(SteamIntensityId, 0f);
-            _steamQuad = go.GetComponent<MeshRenderer>();
             _steamQuad.sharedMaterial = _steamMaterial;
             _steamQuad.sortingOrder = 5;
         }

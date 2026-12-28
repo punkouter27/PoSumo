@@ -228,6 +228,16 @@ namespace PoSumo.Tests.EditMode
             Assert.IsTrue(lost);
         }
 
+        [Test]
+        public void SharedUnitQuadMesh_BuildsCleanFourVertexQuadWithoutPrimitiveCollider()
+        {
+            Mesh m = Systems_ProceduralVenue.SharedUnitQuadMesh();
+            Assert.IsNotNull(m);
+            Assert.AreEqual(4, m.vertexCount);
+            Assert.AreEqual(6, m.triangles.Length);
+            Assert.AreEqual(4, m.uv.Length);
+        }
+
         private static int CountButtons(VisualElement el)
         {
             if (el == null) return 0;

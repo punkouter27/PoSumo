@@ -23,9 +23,9 @@ MonoBehaviour:
   surfaceFriction: 0.55
   tawaraBandWidth: 0.2
   tawaraFriction: 1
-  shrinkStartSeconds: 0
-  shrinkToHalfWidth: 1.8
-  shrinkSeconds: 12
+  shrinkStartSeconds: 10
+  shrinkToHalfWidth: 1.4
+  shrinkSeconds: 10
   enableWalkIn: 0
   walkInHalfWidth: 2.275
   walkInStartGapHalf: 1.8
@@ -38,8 +38,8 @@ MonoBehaviour:
   graceSeconds: 0.4
   gibLosesRound: 0
   ringOutOnFloorContact: 1
-  touchDownLoses: 1
-  tachiaiStart: 1
+  touchDownLoses: 0
+  tachiaiStart: 0
   tachiaiGraceSeconds: 1
   beltGrips: 1
   diveChancePerSecond: 0
@@ -86,7 +86,7 @@ MonoBehaviour:
   enableClayWear: 1
   enableDesktopFx: 1
   enablePhysicsAudit: 1
-  enableRingSqueezeCue: 0
+  enableRingSqueezeCue: 1
   enableScreenChrome: 1
   enableAgentDebug: 1
   enableTensionEngine: 1

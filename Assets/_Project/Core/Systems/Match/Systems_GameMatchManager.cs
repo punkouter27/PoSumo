@@ -1173,23 +1173,11 @@ namespace PoSumo
             Unfreeze(wrestlerA);
             Unfreeze(wrestlerB);
 
-            // Release tachiai crouch bouts at full trained motor authority (1.0) so fighters
-            // can rise out of the 80-deg forward crouch instead of collapsing under gravity.
-            // Keep the gentle opening ramp only for standing (non-crouched) openings.
-            bool crouchedStart = (_bodyA != null && _bodyA.startCrouched)
-                              || (_bodyB != null && _bodyB.startCrouched);
-            if (crouchedStart)
-            {
-                _releaseTime = -1f;
-                wrestlerA.actionScale = 1f;
-                wrestlerB.actionScale = 1f;
-            }
-            else
-            {
-                _releaseTime = Time.time;
-                wrestlerA.actionScale = openingActionScale;
-                wrestlerB.actionScale = openingActionScale;
-            }
+            // Release both fighters at full trained motor authority (1.0) matching
+            // Systems_SumoMatchManager so they never sag or collapse during the opening second.
+            _releaseTime = -1f;
+            wrestlerA.actionScale = 1f;
+            wrestlerB.actionScale = 1f;
         }
 
         /// Ramps motor authority back to full over minSettleSeconds after the round

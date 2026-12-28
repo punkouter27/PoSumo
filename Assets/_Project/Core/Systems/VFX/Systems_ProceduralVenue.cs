@@ -165,6 +165,50 @@ namespace PoSumo
             _generated.Add(go);
         }
 
+        private static Mesh s_unitQuadMesh;
+
+        /// Shared procedural 1x1 quad mesh (no 3D MeshCollider), avoiding stripped-class
+        /// WebGL console errors from GameObject.CreatePrimitive(PrimitiveType.Quad).
+        public static Mesh SharedUnitQuadMesh()
+        {
+            if (s_unitQuadMesh == null)
+            {
+                s_unitQuadMesh = new Mesh { name = "PoSumo_UnitQuad" };
+                s_unitQuadMesh.vertices = new[]
+                {
+                    new Vector3(-0.5f, -0.5f, 0f),
+                    new Vector3( 0.5f, -0.5f, 0f),
+                    new Vector3(-0.5f,  0.5f, 0f),
+                    new Vector3( 0.5f,  0.5f, 0f),
+                };
+                s_unitQuadMesh.normals = new[]
+                {
+                    Vector3.back, Vector3.back, Vector3.back, Vector3.back,
+                };
+                s_unitQuadMesh.uv = new[]
+                {
+                    new Vector2(0f, 0f),
+                    new Vector2(1f, 0f),
+                    new Vector2(0f, 1f),
+                    new Vector2(1f, 1f),
+                };
+                s_unitQuadMesh.triangles = new[] { 0, 2, 1, 2, 3, 1 };
+                s_unitQuadMesh.RecalculateBounds();
+            }
+            return s_unitQuadMesh;
+        }
+
+        [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
+        private static void ResetQuadMeshStatic() => s_unitQuadMesh = null;
+
+        private static GameObject CreateQuadObject(string goName, out MeshRenderer mr)
+        {
+            var go = new GameObject(goName);
+            go.AddComponent<MeshFilter>().sharedMesh = SharedUnitQuadMesh();
+            mr = go.AddComponent<MeshRenderer>();
+            return go;
+        }
+
         private void SpawnBanner(string goName, Vector3 pos, float width, float height, Color color)
         {
             // Uniformly-scaled root so child kamon diamond is never sheared by non-uniform parent scale.
@@ -172,42 +216,30 @@ namespace PoSumo
             root.transform.SetParent(transform, false);
             root.transform.position = pos;
 
-            var body = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            body.name = "Cloth";
-            Collider col = body.GetComponent<Collider>();
-            if (col != null) Destroy(col);
+            var body = CreateQuadObject("Cloth", out MeshRenderer mr);
             body.transform.SetParent(root.transform, false);
             body.transform.localScale = new Vector3(width, height, 1f);
-            var mr = body.GetComponent<MeshRenderer>();
             var mat = new Material(_mat);
             // Muted silk tone so banners sit behind the wrestlers instead of triggering bloom.
             mat.color = new Color(color.r * 0.58f, color.g * 0.58f, color.b * 0.58f, 0.88f);
             mr.sharedMaterial = mat;
             mr.sortingOrder = -8;
 
-            var border = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            border.name = "Trim";
-            Collider bCol = border.GetComponent<Collider>();
-            if (bCol != null) Destroy(bCol);
+            var border = CreateQuadObject("Trim", out MeshRenderer bmr);
             border.transform.SetParent(root.transform, false);
             border.transform.localPosition = new Vector3(0f, 0f, 0.01f);
             border.transform.localScale = new Vector3(width + 0.05f, height + 0.05f, 1f);
-            var bmr = border.GetComponent<MeshRenderer>();
             var trimCol = ActivePalette.BannerSecondary;
             var bmat = new Material(_mat) { color = new Color(trimCol.r * 0.48f, trimCol.g * 0.48f, trimCol.b * 0.48f, 0.85f) };
             bmr.sharedMaterial = bmat;
             bmr.sortingOrder = -9;
 
-            var crest = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            crest.name = "Kamon";
-            Collider cCol = crest.GetComponent<Collider>();
-            if (cCol != null) Destroy(cCol);
+            var crest = CreateQuadObject("Kamon", out MeshRenderer cmr);
             crest.transform.SetParent(root.transform, false);
             crest.transform.localPosition = new Vector3(0f, height * 0.18f, -0.01f);
             crest.transform.localRotation = Quaternion.Euler(0f, 0f, 45f);
             float crestSize = width * 0.42f;
             crest.transform.localScale = new Vector3(crestSize, crestSize, 1f);
-            var cmr = crest.GetComponent<MeshRenderer>();
             var cmat = new Material(_mat) { color = new Color(0.68f, 0.62f, 0.46f, 0.88f) };
             cmr.sharedMaterial = cmat;
             cmr.sortingOrder = -7;

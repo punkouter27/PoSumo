@@ -324,9 +324,7 @@ namespace PoSumo
             if (!SystemInfo.supportsInstancing) return;
             Shader sh = Shader.Find("Sprites/Default");
             if (sh == null) return;
-            var tmp = GameObject.CreatePrimitive(PrimitiveType.Quad);
-            _quadMesh = Instantiate(tmp.GetComponent<MeshFilter>().sharedMesh);
-            Destroy(tmp);
+            _quadMesh = Instantiate(Systems_ProceduralVenue.SharedUnitQuadMesh());
             _instancedMat = new Material(sh) { enableInstancing = true };
 
             Systems_ProceduralVenue venue = FindAnyObjectByType<Systems_ProceduralVenue>();

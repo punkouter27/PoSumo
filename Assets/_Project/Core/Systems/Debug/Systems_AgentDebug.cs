@@ -736,7 +736,7 @@ namespace PoSumo
                 _sb.Append("brain: NONE");
             }
             _sb.Append("  ·  ").Append(agent.ResolvedObservationCount).Append(" obs · ")
-               .Append(Agent_Biped.ActionCount).Append(" act · decides every ")
+               .Append(agent.ResolvedActionCount).Append(" act · decides every ")
                .Append(agent.decisionPeriod).Append(" steps");
             // A placeholder fighter is fighting on somebody else's training.
             if (body != null && body.character != null && body.character.IsPlaceholder)
