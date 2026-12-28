@@ -12,8 +12,8 @@ namespace PoSumo
     {
         private const int COL_PLACE = 36;
         private const int COL_ELO = 76;
-        private const int COL_RECORD = 72;
-        private const int COL_TITLES = 56;
+        private const int COL_RECORD = 78;
+        private const int COL_TITLES = 64;
 
         private readonly Agent_CharacterDefinition[] _roster;
         private readonly VisualElement _view;
@@ -152,6 +152,10 @@ namespace PoSumo
             label.style.width = width;
             label.style.flexShrink = 0;
             label.style.unityTextAlign = align;
+            if (align == TextAnchor.MiddleRight)
+            {
+                label.style.marginLeft = Systems_UiKit.SPACE_2;
+            }
             return label;
         }
 
