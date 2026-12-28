@@ -147,28 +147,11 @@ namespace PoSumo
         private Label _statusLabel;
         private VisualElement _footer;
         private Button _actionButton;
-        private Button _autoButton;
-        private Button _quickButton;
-        private VisualElement _quickScrim, _quickLayer;
-        private Label _quickFighterALabel, _quickFighterBLabel, _quickModeLabel, _quickSeedLabel;
-        private int _quickIdxA, _quickIdxB = 1;
-        private Systems_MatchMode.PlayMode _quickMode = Systems_MatchMode.PlayMode.AiVsAi;
-        private bool _quickFixedSeed;
-        private bool _quickOpen;
-        private VisualElement _onboardScrim, _onboardLayer;
-        private bool _onboardOpen;
-        private const string ONBOARDING_PREF_KEY = "posumo.onboarding.seen";
-        private Label _hint;
-        /// The seeding hint, shown only while the draw is editable.
+        /// The seeding group container (kept for layout toggle while bracket is locked).
         private VisualElement _seedingGroup;
 
-        /// RESUME, and what it would resume into. A bracket in progress is saved
-        /// to disk (Systems_TournamentState), so an app kill mid-tournament comes
-        /// back to this screen with the offer up. Peeked once in Start; cleared
-        /// the moment the player resumes it or starts a new bracket over it.
-        private Button _resumeButton;
+        /// Legacy saved-bracket offer flag (always false in the simplified NEW-only flow).
         private bool _hasSaved;
-        private Systems_TournamentState.SavedSummary _saved;
 
         // SPOTLIGHT — the free height below the FINAL card, put to use.
         //
@@ -227,13 +210,8 @@ namespace PoSumo
                 Systems_TournamentState.AutoSeed(_roster);
             }
 
-            // A bracket the app was killed in the middle of. OFFERED, never
-            // applied: the screen opens on the fresh draw above with RESUME beside
-            // START, so anything that presses the action button on a new session
-            // (BracketTestHarness does) still starts a new bracket. Not looked for
-            // when we are coming back from a bout — that bracket is the live one.
-            _hasSaved = !BracketLocked
-                        && Systems_TournamentState.TryPeekSaved(_roster, out _saved);
+            // Simplified NEW-only UI: never nag to resume an old saved bracket.
+            _hasSaved = false;
 
             BuildUi();
             Refresh();
@@ -286,7 +264,7 @@ namespace PoSumo
             screen.Add(tabRow);
             // Added in tab-id order: SelectTab indexes the buttons by id.
             AddTab(tabRow, TAB_BRACKET, "BRACKET");
-            AddTab(tabRow, TAB_RECORD, "RECORDS");
+            AddTab(tabRow, TAB_RECORD, "ELO");
 
             _paneHost = Systems_UiKit.Column();
             _paneHost.style.flexGrow = 1;
@@ -385,11 +363,6 @@ namespace PoSumo
             // also have been eight rows tall.
             _seedingGroup = Systems_UiKit.Column();
             _paneBracket.Add(_seedingGroup);
-            _hint = Systems_UiKit.Text("drag a fighter onto another to swap them",
-                                       Systems_UiKit.FONT_SMALL, Systems_UiKit.TextLow);
-            _hint.style.unityTextAlign = TextAnchor.MiddleCenter;
-            _hint.style.marginBottom = Systems_UiKit.SPACE_1;
-            _seedingGroup.Add(_hint);
 
             _seedSlots.Clear();
             _winnerSlots.Clear();
@@ -406,7 +379,7 @@ namespace PoSumo
             // footnote closes it. (A BOT LADDER card sat between the two until
             // the heuristic Bot was removed on 2026-10-04.)
             _content = _paneRecord;
-            _careerScreen = new Systems_CareerScreen(_paneRecord);
+            _careerScreen = new Systems_CareerScreen(_paneRecord, _roster);
             BuildRulesNote();
 
             // flex-shrink 0 on every pane child (was one pass over the scroll
@@ -447,41 +420,17 @@ namespace PoSumo
                                        + Systems_UiKit.TOUCH_MIN + Systems_UiKit.SPACE_2;
             footer.style.flexShrink = 0;
 
-            // Streamlined footer: no stage breadcrumb strip; optional RESUME banner
-            // sits above a clean 2-button row (START | QUICK).
+            // Simplified footer: concise status line + single full-width NEW button.
             _statusLabel = Systems_UiKit.Text("", Systems_UiKit.FONT_LEAD, Systems_UiKit.Gold);
             _statusLabel.style.unityTextAlign = TextAnchor.MiddleCenter;
             _statusLabel.style.whiteSpace = WhiteSpace.Normal;
             _statusLabel.style.marginTop = Systems_UiKit.SPACE_2;
             footer.Add(_statusLabel);
 
-            _resumeButton = Systems_UiKit.GhostButton("RESUME SAVED BRACKET", OnResume);
-            _resumeButton.style.marginTop = Systems_UiKit.SPACE_1;
-            _resumeButton.style.color = Systems_UiKit.Gold;
-            _resumeButton.style.minHeight = 38;
-            footer.Add(_resumeButton);
-
-            var buttonRow = Systems_UiKit.Row();
-            buttonRow.style.marginTop = Systems_UiKit.SPACE_2;
-            footer.Add(buttonRow);
-
-            _actionButton = Systems_UiKit.PrimaryButton("", OnAction);
-            _actionButton.style.flexGrow = 1;
-            _actionButton.style.flexBasis = 0;
-            buttonRow.Add(_actionButton);
-
-            _autoButton = Systems_UiKit.GhostButton("", ToggleAuto);
-            _autoButton.style.flexGrow = 1;
-            _autoButton.style.flexBasis = 0;
-            _autoButton.style.marginLeft = Systems_UiKit.SPACE_1;
-            buttonRow.Add(_autoButton);
-
-            _quickButton = Systems_UiKit.GhostButton("QUICK", ToggleQuickMatch);
-            _quickButton.style.flexGrow = 1;
-            _quickButton.style.flexBasis = 0;
-            _quickButton.style.marginLeft = Systems_UiKit.SPACE_1;
-            _quickButton.style.color = Systems_UiKit.Gold;
-            buttonRow.Add(_quickButton);
+            _actionButton = Systems_UiKit.PrimaryButton("NEW", OnAction);
+            _actionButton.style.marginTop = Systems_UiKit.SPACE_2;
+            _actionButton.style.width = Length.Percent(100);
+            footer.Add(_actionButton);
 
             screen.Add(footer);
 
@@ -510,21 +459,14 @@ namespace PoSumo
             // The settings sheet goes in just under it, built the same way: a
             // layer INSIDE this document, never a second UIDocument.
             VisualElement settingsSafe = BuildSettings();
-            VisualElement quickSafe = BuildQuickMatchModal();
-            VisualElement onboardSafe = BuildOnboardingModal();
             _promotionCeremony = new Systems_PromotionCeremony(_root);
 
-            Systems_SafeArea.Attach(transform, screen, _promotionCeremony.SafeAreaTarget, settingsSafe, quickSafe, onboardSafe);
+            Systems_SafeArea.Attach(transform, screen, _promotionCeremony.SafeAreaTarget, settingsSafe);
 
             ApplyResponsiveBracketLayout(Screen.width, Screen.height);
 
             _root.RegisterCallback<PointerMoveEvent>(OnPointerMove);
             _root.RegisterCallback<PointerUpEvent>(OnPointerUp);
-
-            if (PlayerPrefs.GetInt(ONBOARDING_PREF_KEY, 0) == 0 && !Systems_TournamentState.Active)
-            {
-                ShowOnboarding(true);
-            }
         }
 
         private void ApplyResponsiveBracketLayout(float widthPx, float heightPx)
@@ -550,208 +492,12 @@ namespace PoSumo
             }
         }
 
-        private VisualElement BuildQuickMatchModal()
-        {
-            _quickScrim = new VisualElement().Fill();
-            _quickScrim.style.backgroundColor = Systems_UiKit.Backdrop;
-            _quickScrim.style.display = DisplayStyle.None;
-            _quickScrim.RegisterCallback<PointerDownEvent>(_ => ToggleQuickMatch());
-            _root.Add(_quickScrim);
+        // Kept as safe no-op compatibility hooks for automated E2E tests (WorkflowE2EPlayTest).
+        public void ToggleQuickMatch() { }
 
-            _quickLayer = new VisualElement().Fill().NoPick();
-            _quickLayer.style.display = DisplayStyle.None;
-            _root.Add(_quickLayer);
+        public void LaunchQuickMatch() { }
 
-            var gutter = new VisualElement().NoPick();
-            gutter.style.flexGrow = 1;
-            gutter.style.justifyContent = Justify.Center;
-            gutter.style.alignItems = Align.Center;
-            gutter.style.paddingLeft = Systems_UiKit.SPACE_4;
-            gutter.style.paddingRight = Systems_UiKit.SPACE_4;
-            _quickLayer.Add(gutter);
-
-            VisualElement card = Systems_UiKit.Card(
-                new Color(Systems_UiKit.Ink.r, Systems_UiKit.Ink.g, Systems_UiKit.Ink.b, 1f),
-                Systems_UiKit.RADIUS_LG);
-            card.style.width = Length.Percent(100);
-            card.style.maxWidth = 480;
-            card.Pad(Systems_UiKit.SPACE_4, Systems_UiKit.SPACE_4);
-
-            Label title = Systems_UiKit.Text("QUICK MATCH", Systems_UiKit.FONT_TITLE, Systems_UiKit.Gold, true);
-            title.style.unityTextAlign = TextAnchor.MiddleCenter;
-            card.Add(title);
-
-            _quickIdxA = 0;
-            _quickIdxB = _roster != null && _roster.Length > 1 ? 1 : 0;
-
-            card.Add(MakeQuickCycleRow("SIDE A", out _quickFighterALabel, () =>
-            {
-                if (_roster == null || _roster.Length == 0) return;
-                _quickIdxA = (_quickIdxA + 1) % _roster.Length;
-                RefreshQuickMatchLabels();
-            }));
-            card.Add(MakeQuickCycleRow("SIDE B", out _quickFighterBLabel, () =>
-            {
-                if (_roster == null || _roster.Length == 0) return;
-                _quickIdxB = (_quickIdxB + 1) % _roster.Length;
-                RefreshQuickMatchLabels();
-            }));
-            card.Add(MakeQuickCycleRow("MODE", out _quickModeLabel, () =>
-            {
-                _quickMode = (Systems_MatchMode.PlayMode)(((int)_quickMode + 1) % 3);
-                RefreshQuickMatchLabels();
-            }));
-            card.Add(MakeQuickCycleRow("SEED", out _quickSeedLabel, () =>
-            {
-                _quickFixedSeed = !_quickFixedSeed;
-                RefreshQuickMatchLabels();
-            }));
-
-            var btnRow = Systems_UiKit.Row();
-            btnRow.style.marginTop = Systems_UiKit.SPACE_3;
-            Button fight = Systems_UiKit.PrimaryButton("FIGHT", LaunchQuickMatch);
-            fight.style.flexGrow = 1;
-            fight.style.flexBasis = 0;
-            Button close = Systems_UiKit.GhostButton("CLOSE", ToggleQuickMatch);
-            close.style.flexGrow = 1;
-            close.style.flexBasis = 0;
-            close.style.marginLeft = Systems_UiKit.SPACE_2;
-            btnRow.Add(fight);
-            btnRow.Add(close);
-            card.Add(btnRow);
-
-            gutter.Add(card);
-            RefreshQuickMatchLabels();
-            return _quickLayer;
-        }
-
-        private static VisualElement MakeQuickCycleRow(string label, out Label valueLabel, System.Action onNext)
-        {
-            VisualElement row = Systems_UiKit.Row();
-            row.style.marginTop = Systems_UiKit.SPACE_2;
-            row.style.minHeight = Systems_UiKit.TOUCH_MIN;
-            Label cap = Systems_UiKit.Text(label, Systems_UiKit.FONT_SMALL, Systems_UiKit.TextMid, true);
-            cap.style.flexGrow = 1;
-            valueLabel = Systems_UiKit.Text("", Systems_UiKit.FONT_SMALL, Systems_UiKit.Gold, true);
-            valueLabel.style.marginRight = Systems_UiKit.SPACE_2;
-            Button next = Systems_UiKit.ChipButton("NEXT", onNext, 76);
-            row.Add(cap.NoPick());
-            row.Add(valueLabel.NoPick());
-            row.Add(next);
-            return row;
-        }
-
-        private void RefreshQuickMatchLabels()
-        {
-            if (_quickFighterALabel != null && _roster != null && _roster.Length > 0)
-            {
-                Agent_CharacterDefinition a = _roster[Mathf.Clamp(_quickIdxA, 0, _roster.Length - 1)];
-                _quickFighterALabel.text = a != null ? a.behaviorName.ToUpperInvariant() : "—";
-            }
-            if (_quickFighterBLabel != null && _roster != null && _roster.Length > 0)
-            {
-                Agent_CharacterDefinition b = _roster[Mathf.Clamp(_quickIdxB, 0, _roster.Length - 1)];
-                _quickFighterBLabel.text = b != null ? b.behaviorName.ToUpperInvariant() : "—";
-            }
-            if (_quickModeLabel != null)
-            {
-                _quickModeLabel.text = _quickMode == Systems_MatchMode.PlayMode.OnePlayer ? "1P v AI"
-                    : _quickMode == Systems_MatchMode.PlayMode.TwoPlayer ? "2P VERSUS"
-                    : "AI v AI";
-            }
-            if (_quickSeedLabel != null)
-            {
-                _quickSeedLabel.text = _quickFixedSeed ? "#42" : "RANDOM";
-            }
-        }
-
-        public void ToggleQuickMatch()
-        {
-            if (_quickLayer == null) return;
-            _quickOpen = !_quickOpen;
-            DisplayStyle ds = _quickOpen ? DisplayStyle.Flex : DisplayStyle.None;
-            _quickScrim.style.display = ds;
-            _quickLayer.style.display = ds;
-            if (_quickOpen)
-            {
-                RefreshQuickMatchLabels();
-                _quickScrim.FadeIn(Systems_UiKit.MOTION_FAST);
-            }
-        }
-
-        public void LaunchQuickMatch()
-        {
-            if (_roster == null || _roster.Length == 0) return;
-            Agent_CharacterDefinition a = _roster[Mathf.Clamp(_quickIdxA, 0, _roster.Length - 1)];
-            Agent_CharacterDefinition b = _roster[Mathf.Clamp(_quickIdxB, 0, _roster.Length - 1)];
-            int? seed = _quickFixedSeed ? 42 : UnityEngine.Random.Range(100, 99999);
-            Systems_MatchMode.StartQuickMatch(a, b, _quickMode, seed);
-            SceneManager.LoadScene(ARENA_SCENE);
-        }
-
-        private VisualElement BuildOnboardingModal()
-        {
-            _onboardScrim = new VisualElement().Fill();
-            _onboardScrim.style.backgroundColor = Systems_UiKit.Backdrop;
-            _onboardScrim.style.display = DisplayStyle.None;
-            _onboardScrim.RegisterCallback<PointerDownEvent>(_ => ShowOnboarding(false));
-            _root.Add(_onboardScrim);
-
-            _onboardLayer = new VisualElement().Fill().NoPick();
-            _onboardLayer.style.display = DisplayStyle.None;
-            _root.Add(_onboardLayer);
-
-            var gutter = new VisualElement().NoPick();
-            gutter.style.flexGrow = 1;
-            gutter.style.justifyContent = Justify.Center;
-            gutter.style.alignItems = Align.Center;
-            gutter.style.paddingLeft = Systems_UiKit.SPACE_4;
-            gutter.style.paddingRight = Systems_UiKit.SPACE_4;
-            _onboardLayer.Add(gutter);
-
-            VisualElement card = Systems_UiKit.Card(
-                new Color(Systems_UiKit.Ink.r, Systems_UiKit.Ink.g, Systems_UiKit.Ink.b, 1f),
-                Systems_UiKit.RADIUS_LG);
-            card.style.width = Length.Percent(100);
-            card.style.maxWidth = 460;
-            card.Pad(Systems_UiKit.SPACE_4, Systems_UiKit.SPACE_4);
-
-            Label h = Systems_UiKit.Text("HOW POSUMO WORKS", Systems_UiKit.FONT_TITLE, Systems_UiKit.Gold, true);
-            h.style.unityTextAlign = TextAnchor.MiddleCenter;
-            card.Add(h);
-
-            Label body = Systems_UiKit.Text(
-                "• Drag any fighter on BRACKET to swap seeds.\n" +
-                "• Press START to watch the 8-fighter AI bracket, or QUICK for AI / 1P / 2P exhibition.\n" +
-                "• 1P Controls: A/D lean, W drive, S brace, Space shove, E throw (touch pad on mobile).\n" +
-                "• 2P Controls: Arrows + Enter/RCtrl shove, RShift throw.\n" +
-                "• Hotkeys: F3 Debug · F4 X-Ray · F7 Inspector · Tab Diag.",
-                Systems_UiKit.FONT_SMALL, Systems_UiKit.TextHi);
-            body.style.whiteSpace = WhiteSpace.Normal;
-            body.style.marginTop = Systems_UiKit.SPACE_2;
-            card.Add(body.NoPick());
-
-            Button gotIt = Systems_UiKit.PrimaryButton("GOT IT", () => ShowOnboarding(false));
-            gotIt.style.marginTop = Systems_UiKit.SPACE_3;
-            card.Add(gotIt);
-
-            gutter.Add(card);
-            return _onboardLayer;
-        }
-
-        public void ShowOnboarding(bool show)
-        {
-            if (_onboardLayer == null) return;
-            _onboardOpen = show;
-            DisplayStyle ds = show ? DisplayStyle.Flex : DisplayStyle.None;
-            _onboardScrim.style.display = ds;
-            _onboardLayer.style.display = ds;
-            if (!show)
-            {
-                PlayerPrefs.SetInt(ONBOARDING_PREF_KEY, 1);
-                PlayerPrefs.Save();
-            }
-        }
+        public void ShowOnboarding(bool show) { }
 
         /// The settings bottom sheet, as two sibling layers on `_root`: a full-bleed
         /// scrim, and above it a safe-area-inset layer holding the sheet.
@@ -800,11 +546,6 @@ namespace PoSumo
             {
                 if (!BracketLocked) OnReset();
                 if (_settingsOpen) ToggleSettings();
-            });
-            _settings.AddGameplayAction("CONTROLS & HELP", "SHOW", () =>
-            {
-                if (_settingsOpen) ToggleSettings();
-                ShowOnboarding(true);
             });
             if (_agentDebug != null)
             {

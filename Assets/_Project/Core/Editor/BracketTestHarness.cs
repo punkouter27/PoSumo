@@ -93,14 +93,7 @@ namespace PoSumo.EditorTools
             _completeAt = -1f;
             _lastMatch = Systems_TournamentState.CurrentMatch;
 
-            if (Systems_TournamentState.IsComplete)
-            {
-                // A finished bracket's action button is NEW TOURNAMENT, so one
-                // press would only reseed and the harness would sit watching a
-                // bracket that never started. Clear it, then start.
-                bracket.PressAction();
-            }
-            if (!Systems_TournamentState.SeedsReady())
+            if (!Systems_TournamentState.IsComplete && !Systems_TournamentState.SeedsReady())
             {
                 Debug.LogError("BRACKET HARNESS: seeds are not ready — the draw needs at least two fighters.");
                 _running = false;

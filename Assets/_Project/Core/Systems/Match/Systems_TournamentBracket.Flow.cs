@@ -30,47 +30,25 @@ namespace PoSumo
 
             DisplayStyle seedingControls = BracketLocked ? DisplayStyle.None : DisplayStyle.Flex;
             if (_seedingGroup != null) _seedingGroup.style.display = seedingControls;
-            bool offerResume = _hasSaved && !BracketLocked;
-            if (_resumeButton != null)
-            {
-                _resumeButton.style.display = offerResume ? DisplayStyle.Flex : DisplayStyle.None;
-            }
             _actionButton.style.fontSize = Systems_UiKit.FONT_LEAD;
-            if (_quickButton != null) _quickButton.style.fontSize = Systems_UiKit.FONT_LEAD;
+            _actionButton.text = "NEW";
             RefreshSpotlight();
 
-            // The promotion banner and the career view both move after every bout,
-            // and this screen is shown again between matches — so both are
-            // refreshed here rather than only at build time. The career view only
-            // rebuilds when its pane is on screen: no point repainting a hidden
-            // pane on every drag (SelectTab rebuilds it on entry anyway).
             RefreshRankNews();
             if (_activeTab == TAB_RECORD)
             {
                 _careerScreen?.Rebuild();
             }
 
-            // Only meaningful mid-bracket: before START there is nothing to step
-            // through, and once a champion is crowned nothing is left to play.
-            bool running = Systems_TournamentState.Active && !Systems_TournamentState.IsComplete;
-            if (_autoButton != null)
-            {
-                _autoButton.style.display = running ? DisplayStyle.Flex : DisplayStyle.None;
-                // Compact (checklist #2): the footer row splits its width three
-                // ways at FONT_LEAD, and the old two-clause caption clipped. The
-                // status line above still says what stepping manually does.
-                _autoButton.text = _autoPlay ? "AUTO: ON" : "AUTO: OFF";
-            }
-
             if (Systems_TournamentState.IsComplete)
             {
                 var champion = Systems_TournamentState.Champion;
+                int titles = Systems_TournamentElo.Titles(champion.behaviorName);
                 _statusLabel.text = $"CHAMPION — {champion.behaviorName.ToUpperInvariant()}"
                                     + $"  ·  ELO {Systems_TournamentElo.Get(champion.behaviorName):F0}"
-                                    + $"  ·  {Systems_TournamentElo.Titles(champion.behaviorName)} TITLE"
-                                    + (Systems_TournamentElo.Titles(champion.behaviorName) == 1 ? "" : "S");
+                                    + $"  ·  {titles} TITLE"
+                                    + (titles == 1 ? "" : "S");
                 _statusLabel.style.color = champion.teamColor;
-                _actionButton.text = "NEW TOURNAMENT";
                 return;
             }
 
@@ -79,50 +57,14 @@ namespace PoSumo
                 Systems_TournamentState.GetEntrants(Systems_TournamentState.CurrentMatch, out var a, out var b);
                 string aName = a != null ? a.behaviorName.ToUpperInvariant() : "?";
                 string bName = b != null ? b.behaviorName.ToUpperInvariant() : "?";
-                // No arena suffix any more: every bout is on the same clay, so
-                // naming it on every line was noise rather than information.
-                // BOUTS, not match slots — a bye is a walkover nobody plays.
                 _statusLabel.text = $"BOUT {Systems_TournamentState.BoutsPlayed + 1} of " +
                                     $"{Systems_TournamentState.BoutCount} — {aName} v {bName}";
                 _statusLabel.style.color = Systems_UiKit.Gold;
-                _actionButton.text = _autoPlay ? "PLAYING…" : "PLAY MATCH";
                 return;
             }
 
-            // Built from the same constants the bracket actually runs on. The
-            // entrant count and the best-of were a hardcoded sentence, so editing
-            // tournamentPointsToWin on GameTuning.asset — which is exactly what
-            // the project's tuning convention tells you to do — left this screen
-            // stating a rule the game no longer followed.
-            // SLOTS, fighters and BYES, each counted off the live draw. SEED_COUNT
-            // is 16; a roster short of that draws byes and this says how many.
             _statusLabel.style.color = Systems_UiKit.Gold;
-            if (offerResume)
-            {
-                // The saved bracket outranks the draw summary: it is the reason
-                // there are three buttons, and the only place that says what
-                // RESUME would resume.
-                _statusLabel.text = $"saved bracket · bout {_saved.BoutNumber} of {_saved.BoutCount} — " +
-                                    $"{_saved.FighterA.ToUpperInvariant()} v {_saved.FighterB.ToUpperInvariant()}";
-                _actionButton.text = "NEW";
-                return;
-            }
-            int byes = Systems_TournamentState.ByeCount;
-            string byeClause = byes == 0 ? string.Empty : byes == 1 ? " · 1 bye" : $" · {byes} byes";
-            // ONE LINE at 720pt, and that is a layout constraint, not a taste:
-            // with the bye clause added to the old sentence it wrapped, and the
-            // second line took 35pt out of a 4:3 pane that had none to give
-            // (HudOverflowAudit, 1200x1600). "single elimination" is what went —
-            // a bracket drawn on the screen above already says it.
-            _statusLabel.text = $"{Systems_TournamentState.SEED_COUNT} slots · "
-                                + $"{Systems_TournamentState.FighterCount} fighters" + byeClause
-                                + BestOfClause();
-            // START, not START TOURNAMENT. The button shares its row with
-            // RESHUFFLE, so it is half the panel wide, and at FONT_TITLE the long
-            // caption is wider than that on every phone aspect — it rendered as
-            // "TART TOURNAMEN", clipped at both ends. The status line directly
-            // above already says what is being started.
-            _actionButton.text = "START";
+            _statusLabel.text = $"{Systems_TournamentState.FighterCount}-PLAYER TOURNAMENT  ·  ELO RANKED";
         }
 
         /// Once the bracket is seeded and running, matches chain on their own —
@@ -141,7 +83,7 @@ namespace PoSumo
             // An open modal holds the bracket: auto-play launching the
             // next bout out from under a player who is half way through changing
             // a setting or picking a Quick Match would throw the modal away.
-            if (_settingsOpen || _quickOpen || _onboardOpen)
+            if (_settingsOpen)
             {
                 _autoTimer = 0f;
                 return;
@@ -175,9 +117,7 @@ namespace PoSumo
             }
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
-                if (_quickOpen) ToggleQuickMatch();
-                else if (_onboardOpen) ShowOnboarding(false);
-                else if (_settingsOpen) ToggleSettings();
+                if (_settingsOpen) ToggleSettings();
             }
 #endif
         }
@@ -192,29 +132,24 @@ namespace PoSumo
         /// NullReferenceExceptions per bout survived in it unnoticed.
         public void PressAction()
         {
-            if (_onboardOpen) ShowOnboarding(false);
             OnAction();
         }
 
         private void OnAction()
         {
-            if (Systems_TournamentState.IsComplete)
+            if (Systems_TournamentState.Active || Systems_TournamentState.IsComplete)
             {
                 OnReset();
+            }
+            if (!Systems_TournamentState.SeedsReady())
+            {
+                _statusLabel.text = "a bracket needs at least two fighters";
                 return;
             }
-            if (!Systems_TournamentState.Active)
-            {
-                if (!Systems_TournamentState.SeedsReady())
-                {
-                    _statusLabel.text = "a bracket needs at least two fighters";
-                    return;
-                }
-                // Writes bracket.json over any saved bracket, so the offer to
-                // resume the old one is gone the moment a new one starts.
-                Systems_TournamentState.BeginTournament();
-                _hasSaved = false;
-            }
+            _autoPlay = true;
+            _autoTimer = 0f;
+            Systems_TournamentState.BeginTournament();
+            _hasSaved = false;
             LaunchCurrentMatch();
         }
 
@@ -247,8 +182,6 @@ namespace PoSumo
             {
                 ToggleSettings();
             }
-            if (_quickOpen) ToggleQuickMatch();
-            if (_onboardOpen) ShowOnboarding(false);
             if (!_autoPlay)
             {
                 _autoPlay = true;
@@ -261,12 +194,11 @@ namespace PoSumo
             }
         }
 
-        /// RESUME, reachable without a pointer — same reason as PressAction.
+        /// Kept for API compatibility; simplified UI always offers NEW only.
         public void PressResume() => OnResume();
 
-        /// True while a saved bracket is on offer. Read by the harness and the
-        /// screenshot flow; the button itself is the player's view of it.
-        public bool ResumeOffered => _hasSaved && !BracketLocked;
+        /// Always false in the simplified NEW-only flow.
+        public bool ResumeOffered => false;
 
         private void LaunchCurrentMatch()
         {

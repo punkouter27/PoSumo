@@ -19,15 +19,20 @@ namespace PoSumo
     public static class Systems_TrainingFighter
     {
         private const string ARG = "-posumoFighter";
+        private const string BEHAVIOR_ARG = "-posumoBehaviorName";
 
         private static bool _resolved;
         private static Agent_CharacterDefinition _override;
+        private static bool _behaviorResolved;
+        private static string _behaviorOverride;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOnPlaySessionStart()
         {
             _resolved = false;
             _override = null;
+            _behaviorResolved = false;
+            _behaviorOverride = null;
         }
 
         /// The fighter named on the command line, or `current` when none is.
@@ -39,6 +44,41 @@ namespace PoSumo
                 _override = Lookup();
             }
             return _override != null ? _override : current;
+        }
+
+        /// Overrides the ML-Agents behavior name when `-posumoBehaviorName <Name>`
+        /// is passed (used for specialist/exploiter training configs). Inert in Editor.
+        public static string ResolveBehaviorName(string current)
+        {
+            if (!_behaviorResolved)
+            {
+                _behaviorResolved = true;
+                _behaviorOverride = LookupBehaviorName();
+            }
+            return !string.IsNullOrEmpty(_behaviorOverride) ? _behaviorOverride : current;
+        }
+
+        private static string LookupBehaviorName()
+        {
+            if (Application.isEditor)
+            {
+                return null;
+            }
+            string[] args = System.Environment.GetCommandLineArgs();
+            for (int argIndex = 0; argIndex < args.Length - 1; argIndex++)
+            {
+                if (!string.Equals(args[argIndex], BEHAVIOR_ARG, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    continue;
+                }
+                string wanted = args[argIndex + 1];
+                if (!string.IsNullOrWhiteSpace(wanted))
+                {
+                    Systems_Log.Info($"[TRAINFIGHTER] behaviorName override -> {wanted}");
+                    return wanted.Trim();
+                }
+            }
+            return null;
         }
 
         private static Agent_CharacterDefinition Lookup()

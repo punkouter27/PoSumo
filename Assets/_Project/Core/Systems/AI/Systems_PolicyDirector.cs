@@ -110,6 +110,10 @@ namespace PoSumo
         private Systems_GameMatchManager _manager;
         private Agent_BipedBody _bodyA;
         private Agent_BipedBody _bodyB;
+        private Agent_Biped _cachedFighterA;
+        private Agent_Biped _cachedFighterB;
+        private Unity.InferenceEngine.ModelAsset _baseModelA;
+        private Unity.InferenceEngine.ModelAsset _baseModelB;
         private float _accum;
         private float _roundClock;
 
@@ -305,6 +309,8 @@ namespace PoSumo
             PhaseA = PolicyPhase.Tachiai;
             PhaseB = PolicyPhase.Tachiai;
             CacheBodies();
+            ApplyPhaseModel(0, _manager != null ? _manager.wrestlerA : null, PolicyPhase.Tachiai);
+            ApplyPhaseModel(1, _manager != null ? _manager.wrestlerB : null, PolicyPhase.Tachiai);
         }
 
         private void CacheBodies()
@@ -312,6 +318,33 @@ namespace PoSumo
             if (_manager == null) return;
             _bodyA = _manager.wrestlerA != null ? _manager.wrestlerA.GetComponent<Agent_BipedBody>() : null;
             _bodyB = _manager.wrestlerB != null ? _manager.wrestlerB.GetComponent<Agent_BipedBody>() : null;
+            if (_manager.wrestlerA != null && (_cachedFighterA != _manager.wrestlerA || _baseModelA == null))
+            {
+                _cachedFighterA = _manager.wrestlerA;
+                _baseModelA = _manager.wrestlerA.character != null && _manager.wrestlerA.character.inferenceModel != null
+                    ? _manager.wrestlerA.character.inferenceModel
+                    : _manager.wrestlerA.inferenceModel;
+            }
+            if (_manager.wrestlerB != null && (_cachedFighterB != _manager.wrestlerB || _baseModelB == null))
+            {
+                _cachedFighterB = _manager.wrestlerB;
+                _baseModelB = _manager.wrestlerB.character != null && _manager.wrestlerB.character.inferenceModel != null
+                    ? _manager.wrestlerB.character.inferenceModel
+                    : _manager.wrestlerB.inferenceModel;
+            }
+        }
+
+        private void ApplyPhaseModel(int slot, Agent_Biped fighter, PolicyPhase phase)
+        {
+            if (!enableSpecialistHandover || fighter == null) return;
+            if (phase == PolicyPhase.Limp || phase == PolicyPhase.WalkIn) return;
+            Unity.InferenceEngine.ModelAsset baseModel = slot == 0 ? _baseModelA : _baseModelB;
+            Unity.InferenceEngine.ModelAsset target = GetSpecialistModel(phase) ?? baseModel;
+            if (target != null && fighter.inferenceModel != target)
+            {
+                fighter.HotSwapPolicy(target);
+                SpecialistSwapCount++;
+            }
         }
 
         private void Update()
@@ -366,12 +399,7 @@ namespace PoSumo
                 TransitionCount++;
                 if (enableSpecialistHandover)
                 {
-                    var specialist = GetSpecialistModel(next);
-                    if (specialist != null)
-                    {
-                        fighter.HotSwapPolicy(specialist);
-                        SpecialistSwapCount++;
-                    }
+                    ApplyPhaseModel(slot, fighter, next);
                 }
                 PhaseChanged?.Invoke(slot, current, next);
             }

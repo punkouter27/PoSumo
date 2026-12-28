@@ -37,6 +37,15 @@ MonoBehaviour:
   contactObservations: 1
   staminaObservation: 1
   intentObservations: 1
+  balanceObservations: 1
+  beltGripObservations: 1
+  opponentLimbObservations: 1
+  opponentMetaObservations: 1
+  opponentBalanceObservations: 1
+  tendencyObservations: 1
+  beltGripActions: 1
+  variableLunge: 1
+  numStackedVectorObservations: 1
   inferenceModel: {fileID: 5022602860645237092, guid: 0883d5668ae57ad489dc05fb877b2b94, type: 3}
   uprightReward: 0.002
   closingReward: 0.0019999999

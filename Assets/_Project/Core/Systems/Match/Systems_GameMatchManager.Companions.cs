@@ -183,6 +183,7 @@ namespace PoSumo
 
             // ---- AI, Autonomy & RL Runtime Companions (consolidated, brain-safe) ----
             SpawnCompanion<Systems_PolicyDirector>(true, "PolicyDirector");
+            GetComponentInChildren<Systems_PolicyDirector>()?.TryLoadResourcesSpecialists();
             SpawnCompanion<Systems_ObsActionGuard>(true, "ObsActionGuard");
             SpawnCompanion<Systems_UtilityDirector>(true, "UtilityDirector");
             SpawnCompanion<Systems_TacticalPlanner>(true, "TacticalPlanner");

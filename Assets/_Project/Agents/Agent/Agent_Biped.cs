@@ -250,6 +250,7 @@ namespace PoSumo
             _sumoObjective.Configure(character);
             _walkObjective.Configure(character);
 
+            behaviorName = Systems_TrainingFighter.ResolveBehaviorName(behaviorName);
             var bp = GetComponent<BehaviorParameters>();
             if (bp == null) bp = gameObject.AddComponent<BehaviorParameters>();
             bp.BehaviorName = behaviorName;

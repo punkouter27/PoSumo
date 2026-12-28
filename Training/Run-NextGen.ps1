@@ -47,15 +47,18 @@ if (-not (Test-Path $venvPython)) { throw "Missing venv python: $venvPython" }
 
 # --- 0. Build target queue ------------------------------------------------------
 $targets = @()
-foreach ($f in $Fighters) {
-    $cfg = "Training/configs/nextgen/${f}NextGen.yaml"
-    if (-not (Test-Path $cfg)) { throw "Missing next-gen config: $cfg" }
-    $targets += [pscustomobject]@{
-        name = $f
-        fighterArg = $f
-        config = $cfg
-        runId = "$($f.ToLowerInvariant())_nextgen01"
-        isExploiter = $false
+if ($Fighters) {
+    foreach ($f in $Fighters) {
+        if ([string]::IsNullOrWhiteSpace($f)) { continue }
+        $cfg = "Training/configs/nextgen/${f}NextGen.yaml"
+        if (-not (Test-Path $cfg)) { throw "Missing next-gen config: $cfg" }
+        $targets += [pscustomobject]@{
+            name = $f
+            fighterArg = $f
+            config = $cfg
+            runId = "$($f.ToLowerInvariant())_nextgen01"
+            isExploiter = $false
+        }
     }
 }
 if ($IncludeExploiters) {
@@ -181,6 +184,9 @@ for ($wave = 0; $wave -lt $waves; $wave++) {
             $learnArgs += '--force'
         }
         $learnArgs += @('--env-args', '-posumoFighter', $t.fighterArg)
+        if ($t.isExploiter) {
+            $learnArgs += @('-posumoBehaviorName', $t.name)
+        }
         if (-not $NoNextGenFlags) {
             $learnArgs += '-posumoNextGenAll'
         }
