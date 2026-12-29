@@ -157,11 +157,9 @@ namespace PoSumo
             _fps.style.top = Systems_UiKit.SPACE_2;
             _fps.style.height = Systems_UiKit.TOUCH_MIN;
             _fps.style.unityTextAlign = TextAnchor.MiddleCenter;
-            // Always on since the HUD-sheet pass: the UU_AGENT grid names TC as
-            // "FPS counter / step telemetry". It was hidden behind the DBG panel
-            // in the morning's clean pass; the compromise is that the default
-            // readout is the bare rate, and the physics step count is appended
-            // only while TAB debug is open.
+            // Hidden during normal play for a pure broadcast top bar (#19);
+            // revealed automatically whenever Diagnostics (Tab) is open.
+            _fps.style.display = DisplayStyle.None;
             layer.Add(_fps.NoPick());
 
             // TOP-RIGHT — the menu.
@@ -243,6 +241,10 @@ namespace PoSumo
         {
             _debugActive = active;
             _shownFps = -1;
+            if (_fps != null)
+            {
+                _fps.style.display = active ? DisplayStyle.Flex : DisplayStyle.None;
+            }
             if (_debugButton != null)
             {
                 _debugButton.style.color = active ? Systems_UiKit.Gold : Systems_UiKit.Good;

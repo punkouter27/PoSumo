@@ -152,8 +152,6 @@ namespace PoSumo
         private VisualElement _onboardingScrim, _onboardingLayer, _onboardingCard;
         private bool _onboardingOpen;
 
-        /// The fighter debug panel behind the telemetry stream; held so F3 can toggle it.
-        private Systems_AgentDebug _agentDebug;
         /// Promotion banner. Shown once, on the first Refresh after returning from
         /// a match that moved somebody up or down the banzuke. Lives on the
         /// BRACKET pane — that is where the player lands coming back from a bout.
@@ -167,9 +165,6 @@ namespace PoSumo
         /// The seeding group container (kept for layout toggle while bracket is locked).
         private VisualElement _seedingGroup;
         private Label _rulesFootnote;
-
-        /// Legacy saved-bracket offer flag (always false in the simplified NEW-only flow).
-        private bool _hasSaved;
 
         // SPOTLIGHT — the free height below the FINAL card, put to use.
         //
@@ -227,9 +222,6 @@ namespace PoSumo
                 // It was a salted shuffle until 2026-11-22.
                 Systems_TournamentState.AutoSeed(_roster);
             }
-
-            // Simplified NEW-only UI: never nag to resume an old saved bracket.
-            _hasSaved = false;
 
             BuildUi();
             Refresh();
@@ -314,29 +306,12 @@ namespace PoSumo
             // Attaching children to an unparented element is fine — they come with
             // it when it is added.
             var chromeLayer = new VisualElement().Fill().NoPick();
-            // The debug PANEL gets its own layer (arena parity): it is a
-            // full-screen overlay, not a corner item, and HudOverflowAudit's
-            // corner contract asserts the chrome layer holds exactly the five
-            // corners — measured live 2026-09-22: sharing put the panel in as a
-            // sixth child and failed the gate on the first run.
             var debugLayer = new VisualElement().Fill().NoPick();
-            Systems_AgentDebug bracketDebug = Systems_AgentDebug.Attach(transform, debugLayer, null);
-            _agentDebug = bracketDebug;
-            Systems_ScreenChrome bracketChrome = Systems_ScreenChrome.Attach(
+            Systems_ScreenChrome.Attach(
                 transform, chromeLayer,
-                // The TR menu opens the settings sheet, here exactly as in the
-                // arena — one button, one meaning, on both screens. It used to
-                // jump to the RECORD tab, which already has a tab of its own one
-                // row below, so the menu was a second door to the same room and
-                // the bracket had no settings at all. Resolved on press: the
-                // sheet is built at the end of this method.
                 ToggleSettings,
-                bracketDebug != null ? (System.Action)bracketDebug.Toggle : null,
+                null,
                 AppendBrainTelemetry);
-            if (bracketDebug != null)
-            {
-                bracketDebug.BindChrome(bracketChrome);
-            }
 
             // ---- Pane 1: BRACKET (banner + hint + palette + rounds) ----------
             //
@@ -953,15 +928,6 @@ namespace PoSumo
                 sb.Append("  ·  bout ").Append(Systems_TournamentState.BoutsPlayed + 1)
                   .Append('/').Append(Systems_TournamentState.BoutCount);
             }
-        }
-
-        private void OpenDebugFromSettings()
-        {
-            if (_settingsOpen)
-            {
-                ToggleSettings();
-            }
-            _agentDebug.Toggle();
         }
 
         /// A fresh pane in the pane host: a padded column, hidden until its tab

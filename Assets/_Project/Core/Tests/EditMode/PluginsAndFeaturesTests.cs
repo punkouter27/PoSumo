@@ -48,19 +48,6 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
-        public void TwoBoneIK_PreservesBoneLengths()
-        {
-            Vector2 root = new Vector2(0f, 1f);
-            Vector2 target = new Vector2(0.5f, 0.2f);
-            const float lenA = 0.55f;
-            const float lenB = 0.55f;
-
-            Vector2 knee = Systems_BiomechXRay.SolveTwoBoneIK(root, target, lenA, lenB, 1f);
-            Assert.AreEqual(lenA, Vector2.Distance(root, knee), 0.005f);
-            Assert.AreEqual(lenB, Vector2.Distance(knee, target), 0.005f);
-        }
-
-        [Test]
         public void GranularAudio_SoftKneeLimiterNeverExceedsUnity()
         {
             Assert.AreEqual(0.5f, Systems_GranularAudioEngine.ApplySoftKneeLimiter(0.5f), 1e-4f);

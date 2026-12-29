@@ -85,10 +85,8 @@ MonoBehaviour:
   enableImpactSynth: 1
   enableClayWear: 1
   enableDesktopFx: 1
-  enablePhysicsAudit: 1
   enableRingSqueezeCue: 1
   enableScreenChrome: 1
-  enableAgentDebug: 1
   enableTensionEngine: 1
   enableCaster: 1
   enableEnhancedGrappling: 1

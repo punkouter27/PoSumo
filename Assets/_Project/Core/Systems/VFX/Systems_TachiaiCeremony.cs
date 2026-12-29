@@ -1,33 +1,16 @@
 using UnityEngine;
-using UnityEngine.Playables;
-using UnityEngine.Timeline;
 using UnityEngine.UIElements;
 
 namespace PoSumo
 {
-    /// The tachiai face-off as a TIMELINE (2026-11-10): the camera beats that the
-    /// referee's countdown used to hand-code per digit — in on A's face, in on B's,
-    /// a tight two-shot "gaze lock" with a tale-of-the-tape card, then the release
-    /// wide — sequenced by a `PlayableDirector` over one `Systems_CeremonyTrack`.
-    /// After the release it times each fighter OFF THE LINE and posts who was
-    /// first, which is the moment a tachiai is actually won.
-    ///
-    /// Presentation only. It moves the camera and draws two labels; it never
-    /// touches a body, an observation or the clock — the referee's countdown is
-    /// still what freezes and releases the fighters, so turning this off
-    /// (`GameTuning.enableTachiaiCeremony`) restores the old per-digit camera
-    /// exactly.
-    ///
-    /// The referee owns this one directly (`Systems_GameMatchManager._ceremony`):
-    /// it starts it from StartCountdown and stops issuing its own camera beats
-    /// while `OwnsCamera` is true. That is the one place two systems would
-    /// otherwise both steer the camera, so the hand-off is explicit rather than
-    /// two writers racing.
-    ///
-    /// Timeline runs on GAME time (it pauses with the game). Each clip re-issues
-    /// its shot every frame, because camera deadlines are realtime.
+    /// Lightweight tachiai face-off ceremony driven by a plain game-time timer
+    /// (zero Unity Timeline / PlayableDirector dependency): FaceA -> FaceB ->
+    /// GazeLock (with tale-of-the-tape card) -> Release wide, plus reaction timing
+    /// and background gyoji / salt-throw presentation.
     public sealed class Systems_TachiaiCeremony : MonoBehaviour
     {
+        public enum Beat { FaceA, FaceB, GazeLock, Release }
+
         /// Ortho of the face beats — the referee's introFaceOrtho.
         private const float FACE_ORTHO = 1.2f;
         /// Two-shot ortho for the gaze lock; keepPair floors it at what the pair needs.
@@ -46,10 +29,10 @@ namespace PoSumo
         private Systems_GameMatchManager _manager;
         private Systems_CameraFollow _camera;
         private Systems_HudRoot _hud;
-        private PlayableDirector _director;
-        private TimelineAsset _timeline;
-        private float _builtSeconds = -1f;
-        private Systems_CeremonyBehaviour.Beat _lastBeat;
+        private bool _playing;
+        private float _playTime;
+        private float _playDuration;
+        private Beat _lastBeat;
         private bool _beatIssued;
 
         private VisualElement _tapeCard;
@@ -73,7 +56,7 @@ namespace PoSumo
         private float _gyojiX;
 
         /// True while the ceremony is steering the camera.
-        public bool OwnsCamera => _director != null && _director.state == PlayState.Playing;
+        public bool OwnsCamera => _playing;
 
         private void OnEnable()
         {
@@ -97,7 +80,6 @@ namespace PoSumo
 
         private void OnDestroy()
         {
-            if (_timeline != null) Destroy(_timeline);
             if (_gyojiRoot != null) Destroy(_gyojiRoot.gameObject);
             if (_saltParticles != null) Destroy(_saltParticles.gameObject);
         }
@@ -108,7 +90,7 @@ namespace PoSumo
         public void Begin(float seconds)
         {
             if (seconds <= 0f) return;
-            EnsureBuilt(seconds);
+            EnsureBuilt();
             EnsureGyojiAndSalt();
             EmitSaltThrow();
             _gunbaiTargetAngle = 0f;
@@ -116,12 +98,14 @@ namespace PoSumo
             _timing = false;
             _armed = true;
             HideTape();
-            _director.time = 0;
-            _director.Play();
+            _playTime = 0f;
+            _playDuration = seconds;
+            _playing = true;
+            ApplyBeat(Beat.FaceA);
         }
 
-        /// One beat's shot, re-issued every frame the clip is live.
-        public void ApplyBeat(Systems_CeremonyBehaviour.Beat beat)
+        /// One beat's shot, re-issued every frame the beat is live.
+        public void ApplyBeat(Beat beat)
         {
             if (_manager == null || _camera == null) return;
             if (!_beatIssued || beat != _lastBeat)
@@ -131,7 +115,7 @@ namespace PoSumo
                 _camera.ClearShots();
                 _lastBeat = beat;
                 _beatIssued = true;
-                if (beat == Systems_CeremonyBehaviour.Beat.GazeLock) ShowTape();
+                if (beat == Beat.GazeLock) ShowTape();
                 else HideTape();
             }
 
@@ -139,21 +123,21 @@ namespace PoSumo
             Agent_Biped b = _manager.wrestlerB;
             switch (beat)
             {
-                case Systems_CeremonyBehaviour.Beat.FaceA:
+                case Beat.FaceA:
                     if (a != null)
                     {
                         _camera.PunchIn(Systems_CameraFollow.FocusPoint(a), FACE_ORTHO,
                                         SHOT_SECONDS, BLEND, 1f, FACE_CENTERING_Y);
                     }
                     break;
-                case Systems_CeremonyBehaviour.Beat.FaceB:
+                case Beat.FaceB:
                     if (b != null)
                     {
                         _camera.PunchIn(Systems_CameraFollow.FocusPoint(b), FACE_ORTHO,
                                         SHOT_SECONDS, BLEND, 1f, FACE_CENTERING_Y);
                     }
                     break;
-                case Systems_CeremonyBehaviour.Beat.GazeLock:
+                case Beat.GazeLock:
                     if (a != null)
                     {
                         _camera.PunchIn(Systems_CameraFollow.FocusPoint(a), GAZE_ORTHO,
@@ -168,6 +152,24 @@ namespace PoSumo
 
         private void Update()
         {
+            if (_playing)
+            {
+                _playTime += Time.deltaTime;
+                if (_playTime >= _playDuration)
+                {
+                    _playing = false;
+                    HideTape();
+                }
+                else
+                {
+                    float frac = _playDuration > 0f ? _playTime / _playDuration : 1f;
+                    Beat beat = frac < FACE_A_END ? Beat.FaceA
+                              : frac < FACE_B_END ? Beat.FaceB
+                              : frac < GAZE_END ? Beat.GazeLock
+                              : Beat.Release;
+                    ApplyBeat(beat);
+                }
+            }
             if (_readout != null && _readout.style.display == DisplayStyle.Flex
                 && Time.realtimeSinceStartup >= _readoutHideAt)
             {
@@ -383,13 +385,13 @@ namespace PoSumo
 
         private void StopCeremony()
         {
-            if (_director != null && _director.state == PlayState.Playing) _director.Stop();
+            _playing = false;
             _beatIssued = false;
             _armed = false;
             HideTape();
         }
 
-        private void EnsureBuilt(float seconds)
+        private void EnsureBuilt()
         {
             if (_manager == null) _manager = FindAnyObjectByType<Systems_GameMatchManager>();
             if (_camera == null) _camera = FindAnyObjectByType<Systems_CameraFollow>();
@@ -398,36 +400,6 @@ namespace PoSumo
                 _hud = FindAnyObjectByType<Systems_HudRoot>();
                 BuildUi();
             }
-            if (_director == null)
-            {
-                _director = gameObject.AddComponent<PlayableDirector>();
-                _director.playOnAwake = false;
-                _director.timeUpdateMode = DirectorUpdateMode.GameTime;
-                _director.extrapolationMode = DirectorWrapMode.None;
-            }
-            if (Mathf.Approximately(seconds, _builtSeconds)) return;
-
-            if (_timeline != null) Destroy(_timeline);
-            _timeline = ScriptableObject.CreateInstance<TimelineAsset>();
-            _timeline.name = "TachiaiCeremony";
-            var track = _timeline.CreateTrack<Systems_CeremonyTrack>(null, "Beats");
-            AddBeat(track, Systems_CeremonyBehaviour.Beat.FaceA, 0f, FACE_A_END * seconds);
-            AddBeat(track, Systems_CeremonyBehaviour.Beat.FaceB, FACE_A_END * seconds, FACE_B_END * seconds);
-            AddBeat(track, Systems_CeremonyBehaviour.Beat.GazeLock, FACE_B_END * seconds, GAZE_END * seconds);
-            AddBeat(track, Systems_CeremonyBehaviour.Beat.Release, GAZE_END * seconds, seconds);
-            _director.playableAsset = _timeline;
-            _director.RebuildGraph();
-            _builtSeconds = seconds;
-        }
-
-        private static void AddBeat(Systems_CeremonyTrack track, Systems_CeremonyBehaviour.Beat beat,
-                                    float start, float end)
-        {
-            TimelineClip clip = track.CreateClip<Systems_CeremonyClip>();
-            clip.start = start;
-            clip.duration = Mathf.Max(0.05f, end - start);
-            clip.displayName = beat.ToString();
-            ((Systems_CeremonyClip)clip.asset).beat = beat;
         }
 
         private void BuildUi()

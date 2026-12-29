@@ -235,17 +235,11 @@ namespace PoSumo
         [Tooltip("Desktop quality tier (Systems_DesktopFx): stronger bloom, a permanent edge chromatic dispersion, finer film grain and denser particle bursts. Applies ONLY when Application.isMobilePlatform is false — the Android look and its frame budget are untouched.")]
         public bool enableDesktopFx = true;
 
-        [Tooltip("Development-only physics audit (Systems_PhysicsAudit): measures fighter-vs-fighter and fighter-vs-arena penetration depth every physics step and logs a PHYSICS AUDIT summary at each match end. Read-only; never spawned in a release build.")]
-        public bool enablePhysicsAudit = true;
-
         [Tooltip("Danger bands standing on the LIVE edge of the mat, brightening from amber to red as it closes. Presentation only: it reads the ring width and changes nothing a referee sees, so it is safe in a bracket and needs no retraining.\n\nMeasured over 17 rounds of live bracket play, 16 ran past shrinkStartSeconds and every one ended in a ring-out — the contraction, not a push, is what decides almost every round, and nothing on screen said so. Pairs with the MAT meter in the dock: this is the thing, that is the number.")]
         public bool enableRingSqueezeCue = true;
 
-        [Tooltip("Fixed screen chrome: top-centre FPS and top-right menu button.")]
+        [Tooltip("Fixed screen chrome: top-right menu button and diagnostics-mode FPS readout.")]
         public bool enableScreenChrome = true;
-
-        [Tooltip("The agent telemetry panel behind F3 / Diagnostics: which brain is driving each fighter and 30-second graphs of stamina, mat remaining and effort.")]
-        public bool enableAgentDebug = true;
 
         [Header("Spectator layer (all read-only w.r.t. the fight)")]
         [Tooltip("Broadcast win-probability meter in the dock: a smoothed logistic blend over dominance, stamina, mat-behind and the career Elo prior.")]
@@ -279,8 +273,6 @@ namespace PoSumo
         public bool enableSoftBody = true;
         [Tooltip("2D Verlet cloth mawashi sagari and tsuriyane corner tassels. Presentation only.")]
         public bool enableClothSim = true;
-        [Tooltip("Toggleable (F4) Biomechanics X-Ray HUD & 2D IK ceremony helper. Read-only.")]
-        public bool enableBiomechXRay = true;
         [Tooltip("Granular clay-scrape synthesizer, master bus limiter & voice sidechain ducking. Presentation only.")]
         public bool enableGranularAudio = true;
         [Tooltip("Unity Inference Engine backend selector & live win-odds/intent saliency tracker. Read-only.")]

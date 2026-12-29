@@ -7,74 +7,9 @@ using UnityEngine.UIElements;
 
 namespace PoSumo.Tests.EditMode
 {
-    /// Unit tests covering all 15 deliverables of Section 5:
-    /// Bracket Scheduler (SE/DE/FFA), SimSpeedController, MatchLifecycleHooks,
-    /// EloCalculator (base 1000/K=32 + boundaries), MatchLedgerStore (atomic swap + corruption recovery + migration),
-    /// DynamicRosterGrid (Unassigned/Locked/Loading/Occupied + zero layout shift),
-    /// and 5x5 Voice/SFX Matrix (naming, magnitude mapping, O(1) lookup, procedural fallback, preemption/cooldown).
+    /// Unit tests covering EloCalculator and 5x5 Voice/SFX Matrix.
     public sealed class BracketPersistenceMatrixTests
     {
-        [Test]
-        public void SimSpeedController_PreservesFixedDeltaTimeAcrossAllPresetsAndFastForward()
-        {
-            float origScale = Time.timeScale;
-            float origFixed = Time.fixedDeltaTime;
-            try
-            {
-                foreach (Systems_SimSpeedController.SpeedPreset preset in Enum.GetValues(typeof(Systems_SimSpeedController.SpeedPreset)))
-                {
-                    Systems_SimSpeedController.ApplyPreset(preset);
-                    Assert.AreEqual(Systems_SimSpeedController.CANONICAL_FIXED_DT, Time.fixedDeltaTime, 1e-6f);
-                    Assert.AreEqual(Systems_SimSpeedController.ScaleForPreset(preset), Time.timeScale, 1e-4f);
-                }
-
-                int ticks = 0;
-                float simTime = 0f;
-                int executed = Systems_SimSpeedController.RunHeadlessFastForward(25, (_, dt) =>
-                {
-                    ticks++;
-                    simTime += dt;
-                });
-                Assert.AreEqual(25, executed);
-                Assert.AreEqual(25, ticks);
-                Assert.AreEqual(0.5f, simTime, 1e-4f);
-            }
-            finally
-            {
-                Time.timeScale = origScale;
-                Time.fixedDeltaTime = origFixed;
-            }
-        }
-
-        [Test]
-        public void MatchLifecycleHooks_FiresAllThreeDecoupledHooks()
-        {
-            int starts = 0, rounds = 0, completes = 0;
-            Action<Systems_MatchLifecycleHooks.MatchStartPayload> onStart = _ => starts++;
-            Action<Systems_MatchLifecycleHooks.RoundEndPayload> onRound = _ => rounds++;
-            Action<Systems_MatchLifecycleHooks.MatchCompletePayload> onComplete = _ => completes++;
-
-            Systems_MatchLifecycleHooks.OnMatchStart += onStart;
-            Systems_MatchLifecycleHooks.OnRoundEnd += onRound;
-            Systems_MatchLifecycleHooks.OnMatchComplete += onComplete;
-            try
-            {
-                Systems_MatchLifecycleHooks.EmitMatchStart(new Systems_MatchLifecycleHooks.MatchStartPayload("m1", "Matt", "Kim", 2, true));
-                Systems_MatchLifecycleHooks.EmitRoundEnd(new Systems_MatchLifecycleHooks.RoundEndPayload("m1", 1, "Matt", "Kim", false, 6.2f));
-                Systems_MatchLifecycleHooks.EmitMatchComplete(new Systems_MatchLifecycleHooks.MatchCompletePayload("m1", "Matt", "Kim", "Matt", "Kim", 2, 0, false));
-
-                Assert.AreEqual(1, starts);
-                Assert.AreEqual(1, rounds);
-                Assert.AreEqual(1, completes);
-            }
-            finally
-            {
-                Systems_MatchLifecycleHooks.OnMatchStart -= onStart;
-                Systems_MatchLifecycleHooks.OnRoundEnd -= onRound;
-                Systems_MatchLifecycleHooks.OnMatchComplete -= onComplete;
-            }
-        }
-
         [Test]
         public void EloCalculator_Base1000K32_SymmetryDrawAndBoundaryGuards()
         {

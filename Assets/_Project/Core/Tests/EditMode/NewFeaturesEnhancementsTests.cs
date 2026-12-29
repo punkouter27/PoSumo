@@ -65,14 +65,6 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
-        public void BiomechXRay_ComputesGroundReactionVector()
-        {
-            Vector2 grf = Systems_BiomechXRay.ComputeGroundReactionVector(0.5f, 80f);
-            Assert.AreEqual(0f, grf.x, 1e-4f);
-            Assert.AreEqual(0.5f * 80f * Systems_BiomechXRay.GRAVITY, grf.y, 0.01f);
-        }
-
-        [Test]
         public void AnimalVoiceSynth_SynthesizesBoundedExertionBreathAndVenueFauna()
         {
             float[] breath = Systems_AnimalVoiceSynth.SynthesizeExertionBreath(

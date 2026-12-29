@@ -43,9 +43,8 @@ namespace PoSumo
         private VisualElement _root;
         private Button _button;
         private VisualElement _panel;
-        private Label _fps, _reward, _latency, _stage, _aiPhys, _demo, _bench;
+        private Label _fps, _brains, _reward, _latency, _stage, _aiPhys, _demo, _bench;
         private Button _benchButton;
-        private Button _debugButton;
         private readonly StringBuilder _sb = new StringBuilder(160);
 
         private int _frames;
@@ -108,14 +107,11 @@ namespace PoSumo
             if (Instance == this) Instance = null;
         }
 
-        /// True when a touch / mobile / narrow portrait viewport needs an on-screen DIAG button (Po Game Standard C12).
+        /// True only on native mobile/touch devices that lack a Tab key or the WebGL
+        /// page header DIAG button — eliminates the duplicate in-canvas DIAG button on WebGL (#15).
         public static bool ShouldShowCornerButton()
         {
-            if (Application.isMobilePlatform) return true;
-#if ENABLE_INPUT_SYSTEM
-            if (Touchscreen.current != null) return true;
-#endif
-            return Screen.height > Screen.width && Screen.width > 0;
+            return Application.isMobilePlatform;
         }
 
         /// The root of this overlay's document, so demo mode can leave it shown
@@ -170,6 +166,7 @@ namespace PoSumo
             title.style.marginBottom = 6;
             _panel.Add(title);
             _fps = Row("FPS");
+            _brains = Row("Brains");
             _reward = Row("Episode reward");
             _latency = Row("Inference latency");
             _stage = Row("Curriculum stage");
@@ -188,22 +185,6 @@ namespace PoSumo
             SetBorder(_benchButton, Accent, 1, 8);
             _benchButton.focusable = false;
             _panel.Add(_benchButton);
-
-            _debugButton = new Button(() =>
-            {
-                SetVisible(false);
-                FindAnyObjectByType<Systems_AgentDebug>()?.Toggle();
-            }) { text = "FIGHTER DEBUG (F3)", name = "DiagFighterDebugButton" };
-            _debugButton.style.marginTop = 6;
-            _debugButton.style.marginLeft = 0;
-            _debugButton.style.height = Systems_UiKit.TOUCH_MIN;
-            _debugButton.style.fontSize = Systems_UiKit.FONT_MICRO;
-            _debugButton.style.unityFontStyleAndWeight = FontStyle.Bold;
-            _debugButton.style.color = TextMuted;
-            _debugButton.style.backgroundColor = PanelBg;
-            SetBorder(_debugButton, PanelLine, 1, 8);
-            _debugButton.focusable = false;
-            _panel.Add(_debugButton);
 
             _panel.style.display = DisplayStyle.None;
             _root.Add(_panel);
@@ -306,11 +287,7 @@ namespace PoSumo
         {
             if (Visible == visible) return;
             Visible = visible;
-            if (Visible)
-            {
-                var dbg = FindAnyObjectByType<Systems_AgentDebug>();
-                if (dbg != null) dbg.SetVisible(false);
-            }
+            FindAnyObjectByType<Systems_ScreenChrome>()?.SetDebugActive(visible);
             if (_panel != null) _panel.style.display = visible ? DisplayStyle.Flex : DisplayStyle.None;
             _refreshTimer = float.MaxValue;   // refresh on the next frame
         }
@@ -374,8 +351,25 @@ namespace PoSumo
         {
             _fps.text = _shownFps > 0f ? Mathf.RoundToInt(_shownFps).ToString() : "--";
 
-            _sb.Clear();
             Agent_Biped[] fighters = FindObjectsByType<Agent_Biped>();
+            if (_brains != null)
+            {
+                _sb.Clear();
+                for (int i = 0; i < fighters.Length; i++)
+                {
+                    if (_sb.Length > 0) _sb.Append('\n');
+                    Agent_Biped f = fighters[i];
+                    var bp = f.GetComponent<Unity.MLAgents.Policies.BehaviorParameters>();
+                    string model = bp != null && bp.Model != null ? bp.Model.name + ".onnx" : "none";
+                    _sb.Append(f.character != null ? f.character.behaviorName : f.name)
+                       .Append(": ").Append(model)
+                       .Append(" · ").Append(f.ResolvedObservationCount).Append(" obs · ")
+                       .Append(f.ResolvedActionCount).Append(" act · /").Append(f.decisionPeriod);
+                }
+                _brains.text = _sb.Length > 0 ? _sb.ToString() : "bracket menu";
+            }
+
+            _sb.Clear();
             for (int i = 0; i < fighters.Length; i++)
             {
                 if (_sb.Length > 0) _sb.Append("   ");

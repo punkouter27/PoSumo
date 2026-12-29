@@ -135,24 +135,7 @@ namespace PoSumo.Tests
             // Crisp full-resolution reference shot for annotation
             yield return CaptureCamera(cam, 1600, 900, Path.Combine(gifDir, "raw_landscape_1600x900.png"));
 
-            // Sequence B: 24 Biomechanics X-Ray frames @ 720x480 with force arrows & balance lines visible
-            var xrayProp = typeof(Systems_BiomechXRay).GetProperty(
-                "Visible",
-                System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.Public);
-            var setVis = xrayProp != null ? xrayProp.GetSetMethod(true) : null;
-            if (setVis != null) setVis.Invoke(null, new object[] { true });
-
-            try
-            {
-                yield return CaptureSequence(cam, 720, 480, 24, 3, xrayDir);
-            }
-            finally
-            {
-                if (setVis != null) setVis.Invoke(null, new object[] { false });
-            }
-
             Assert.IsTrue(File.Exists(Path.Combine(boutDir, "frame_00.png")));
-            Assert.IsTrue(File.Exists(Path.Combine(xrayDir, "frame_00.png")));
             Assert.IsTrue(File.Exists(Path.Combine(gifDir, "raw_landscape_1600x900.png")));
         }
 

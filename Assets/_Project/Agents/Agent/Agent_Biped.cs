@@ -1308,8 +1308,6 @@ namespace PoSumo
         /// does not right one that is going over.
         private const float STAND_ASSIST_MIN_UPRIGHT = 0.5f;
 
-        private Systems_WalkObstacles _obstacles;
-
         /// Mean over the powered joints of (applied motor torque / cap)^2, from the
         /// torque the solver actually applied last step (Agent_BipedBody.JointLoad01).
         private float JointTorque2()
@@ -1383,15 +1381,6 @@ namespace PoSumo
             // (Real01: 0.5 -> 0.25 -> 0). It lets a policy discover a tall gait
             // while falling from it is still rare, then hands the weight back.
             _standAssist = Mathf.Clamp01(ep.GetWithDefault("stand_assist", 0f));
-
-            float barHeight = ep.GetWithDefault("walk_obstacle_height", 0f);
-            if (barHeight > 0f || _obstacles != null)
-            {
-                if (_obstacles == null) _obstacles = new Systems_WalkObstacles();
-                int count = Mathf.RoundToInt(ep.GetWithDefault("walk_obstacle_count", 2f));
-                _obstacles.Place(Torso.position.x, arenaCenterX, arenaGroundY,
-                                 barHeight, count, Torso.gameObject.layer);
-            }
         }
 
         /// Upward support on the pelvis while the walker carries itself low.

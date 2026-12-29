@@ -56,7 +56,6 @@ jobs:
           action: upload
           app_location: site
           skip_app_build: true
-          skip_api_build: true
 
       - name: Verify live X-Commit, page, and /diag
         env:

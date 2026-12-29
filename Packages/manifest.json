@@ -10,7 +10,6 @@
     "com.unity.ml-agents": "file:../Training/ml-agents/com.unity.ml-agents",
     "com.unity.render-pipelines.universal": "17.6.0",
     "com.unity.test-framework": "1.8.0",
-    "com.unity.timeline": "6.6.0",
     "com.unity.modules.accessibility": "1.0.0",
     "com.unity.modules.androidjni": "1.0.0",
     "com.unity.modules.animation": "1.0.0",

@@ -264,8 +264,6 @@ namespace PoSumo
             }
 
             TickShrinkingRing();
-            Systems_Dive.Tick(ref _nextDiveCheck, _elapsed, wrestlerA, _bodyA, wrestlerB, _bodyB,
-                              transform.position.x, _appliedHalf, diveChancePerSecond, diveSpeed);
 
             // Ring-out is the ONLY losing condition, in both referees (2026-08-26).
             bool aOut = Loses(wrestlerA);

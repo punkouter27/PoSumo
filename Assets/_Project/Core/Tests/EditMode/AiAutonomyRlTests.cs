@@ -88,30 +88,6 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
-        public void UtilityDirector_ScoresDramaAndAdaptiveLodWithHysteresis()
-        {
-            var calm = new Systems_UtilityDirector.DramaInputs(3.0f, 3.5f, 0.5f, 0.0f, 3.0f, 0.1f);
-            var climax = new Systems_UtilityDirector.DramaInputs(0.15f, 3.5f, 11.5f, 0.3f, 0.65f, 0.95f);
-
-            var calmDir = Systems_UtilityDirector.EvaluateDrama(in calm);
-            var climaxDir = Systems_UtilityDirector.EvaluateDrama(in climax);
-
-            Assert.Greater(climaxDir.DramaScore01, calmDir.DramaScore01);
-            Assert.Greater(climaxDir.RecommendedZoom01, calmDir.RecommendedZoom01);
-            Assert.AreEqual(1f, calmDir.RecommendedTimeScale, 1e-4f);
-            Assert.Less(climaxDir.RecommendedTimeScale, 1f);
-
-            var full = Systems_UtilityDirector.EvaluateLod(15.0f, Systems_UtilityDirector.LodTier.Full);
-            var balanced = Systems_UtilityDirector.EvaluateLod(22.0f, Systems_UtilityDirector.LodTier.Full);
-            var conserve = Systems_UtilityDirector.EvaluateLod(31.0f, Systems_UtilityDirector.LodTier.Balanced);
-
-            Assert.AreEqual(Systems_UtilityDirector.LodTier.Full, full.Tier);
-            Assert.AreEqual(Systems_UtilityDirector.LodTier.Balanced, balanced.Tier);
-            Assert.AreEqual(Systems_UtilityDirector.LodTier.Conserve, conserve.Tier);
-            Assert.Less(conserve.VfxRateScale, full.VfxRateScale);
-        }
-
-        [Test]
         public void TacticalPlanner_ComputesCapturePointAndRingEscape()
         {
             var recovery = Systems_TacticalPlanner.ComputeRecoveryGoal(

@@ -82,42 +82,6 @@ namespace PoSumo
 
         private Systems_HudRoot _hud;
 
-        // ---- Telemetry anchors (one-strip dock) --------------------------------
-        //
-        // The dock used to carry THREE stacked cards: this live strip plus a
-        // Systems_TensionEngine card and a Systems_BiometricsCard card. The
-        // zero-scroll consolidation merged them into this one instrument strip, so
-        // the two companions now draw INTO these anchors instead of mounting cards
-        // of their own. Their GameTuning flags are unchanged — when a companion is
-        // off or absent, its anchor simply stays empty.
-        //
-        // Created in Awake, not in BuildUi: a companion's Start may run before
-        // this component's, and both look this component up with
-        // FindAnyObjectByType<Systems_FightHud>() — so the anchors must exist by
-        // the time any Start runs, and Awake guarantees that ordering. (Property
-        // initializers looked equivalent but measured NULL on the live scene
-        // instance in the first harness run — both companions silently fell back
-        // to standalone dock cards. Awake assignment is the path this project
-        // already trusts everywhere.) An anchor built early and parented later
-        // carries any children with it — attaching children to an unparented
-        // element is fine in UI Toolkit.
-
-        /// Centre column, under the MAT meter: the win-probability row.
-        public VisualElement TensionAnchor { get; private set; }
-
-        /// Under the left mannequin: that fighter's biometrics caption + sparkline.
-        public VisualElement BioAnchorA { get; private set; }
-
-        /// Under the right mannequin.
-        public VisualElement BioAnchorB { get; private set; }
-
-        private void Awake()
-        {
-            TensionAnchor = Systems_UiKit.Column(Align.Center).NoPick();
-            BioAnchorA = Systems_UiKit.Column(Align.Center).NoPick();
-            BioAnchorB = Systems_UiKit.Column(Align.Center).NoPick();
-        }
-
         // Between-rounds / match-end detail table
         private VisualElement _detailCard;
         /// The absolute holder in the Stage band — the card returns here from the

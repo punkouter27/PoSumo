@@ -143,11 +143,9 @@ namespace PoSumo
         private bool enableImpactSynth = true;
         private bool enableClayWear = true;
         private bool enableDesktopFx = true;
-        private bool enablePhysicsAudit = true;
         private bool enableShockwave = true;
         private bool enableRingSqueezeCue = true;
         private bool enableScreenChrome = true;
-        private bool enableAgentDebug = true;
         private bool enableTensionEngine = true;
         private bool enableCaster = true;
         private Systems_GameTuning.RenderQualityTier renderQuality = Systems_GameTuning.RenderQualityTier.Auto;
@@ -200,7 +198,6 @@ namespace PoSumo
         private bool enableArenaVfx = true;
         private bool enableSoftBody = true;
         private bool enableClothSim = true;
-        private bool enableBiomechXRay = false;
         private bool enableGranularAudio = true;
         private bool enableInferenceBackend = true;
         private bool enableProceduralVenue = true;
@@ -577,9 +574,6 @@ namespace PoSumo
         private Button _continueButton;    // the bracket counterpart of REMATCH
         /// The pause card's contents — see BuildPauseUi.
         private Systems_SettingsSheet _settings;
-        /// The fighter debug panel, when the chrome layer built one. Held so TAB
-        /// can toggle it; see SpawnScreenChrome.
-        private Systems_AgentDebug _agentDebug;
         /// Owned directly, not merely spawned: it and the countdown both steer the
         /// camera, so the countdown asks it before issuing a beat of its own.
         private Systems_TachiaiCeremony _ceremony;
@@ -672,11 +666,9 @@ namespace PoSumo
                 enableImpactSynth = tuning.enableImpactSynth;
                 enableClayWear = tuning.enableClayWear;
                 enableDesktopFx = tuning.enableDesktopFx;
-                enablePhysicsAudit = tuning.enablePhysicsAudit;
                 enableShockwave = tuning.enableShockwave;
                 enableRingSqueezeCue = tuning.enableRingSqueezeCue;
                 enableScreenChrome = tuning.enableScreenChrome;
-                enableAgentDebug = tuning.enableAgentDebug;
                 enableTensionEngine = tuning.enableTensionEngine;
                 enableCaster = tuning.enableCaster;
                 renderQuality = tuning.renderQuality;
@@ -691,14 +683,13 @@ namespace PoSumo
                 enableArenaVfx = tuning.enableArenaVfx;
                 enableSoftBody = tuning.enableSoftBody;
                 enableClothSim = tuning.enableClothSim;
-                enableBiomechXRay = tuning.enableBiomechXRay;
                 enableGranularAudio = tuning.enableGranularAudio;
                 enableInferenceBackend = tuning.enableInferenceBackend;
                 enableProceduralVenue = tuning.enableProceduralVenue;
             }
 
-            // HUD DENSITY (CLEAN / FULL), the player's own display setting.
-            enableCaster &= Systems_HudDensity.ShowsCaster;
+            // Optional commentary chyron preference from Settings.
+            enableCaster &= Systems_SettingsSheet.CommentaryEnabled;
 
             // enableLighting decides whether there is a light rig at all, and the
             // answer has to stay yes: every sprite in the arena uses a LIT material,
@@ -1781,8 +1772,6 @@ namespace PoSumo
             if (kb == null) return;
             if (kb.f1Key.wasPressedThisFrame) { CycleAppMode(); return; }
             if (kb.f2Key.wasPressedThisFrame) { Systems_CameraFollow.CycleMode(); return; }
-            if (kb.f3Key.wasPressedThisFrame) { _agentDebug?.Toggle(); return; }
-            // F4 belongs exclusively to Systems_BiomechXRay (removed accidental wrestlerA HotSwapPolicy collision).
             if (kb.rKey.wasPressedThisFrame && !_bracketBout) { RestartExhibitionMatch(); return; }
             if (kb.pKey.wasPressedThisFrame && _phase != Phase.MatchOver) { TogglePause(); return; }
             if (kb.spaceKey.wasPressedThisFrame && ShouldSpaceTogglePause(_phase == Phase.MatchOver, Systems_MatchMode.IsHumanControlled(0)))
@@ -2018,10 +2007,6 @@ namespace PoSumo
             if (_bodyB != null) _bodyB.fatigueRateMultiplier = fatigueMult;
 
             TickShrinkingRing();
-            // Never inside the tachiai grace: the clock restarts at 0 every bout.
-            if (_elapsed < tachiaiGraceSeconds) _nextDiveCheck = tachiaiGraceSeconds;
-            Systems_Dive.Tick(ref _nextDiveCheck, _elapsed, wrestlerA, _bodyA, wrestlerB, _bodyB,
-                              transform.position.x, CurrentRingHalfWidth, diveChancePerSecond, diveSpeed);
 
             // Anyone off the mat goes limp the instant a foot dips below it, so
             // the ragdoll flop plays out before the result is announced. Under

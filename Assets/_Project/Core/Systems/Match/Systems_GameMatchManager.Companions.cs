@@ -100,15 +100,9 @@ namespace PoSumo
             // FindAnyObjectByType in Start — so the engine must exist before
             // they run. FightHud itself is built by the manager's own BuildUi
             // pass and looked up, not spawned here.
-            // #9/#10/#15 Consolidated & decluttered spectator layer:
-            // Legacy CSV Systems_ActionLog retired in favor of zero-GC Systems_BinaryActionLogger.
-            // Legacy Systems_DirectorAI retired in favor of Systems_BroadcastDirector + Systems_UtilityDirector.
-            // Low-value debug overlays (BiometricsCard, JointHeatmap, FighterPanel, BiomechXRay) default OFF.
-            bool developmentBuild = Debug.isDebugBuild || Application.isEditor;
+            // Spectator layer: tension engine + optional caster.
             SpawnCompanion<Systems_TensionEngine>(enableTensionEngine, "TensionEngine");
             SpawnCompanion<Systems_Caster>(enableCaster, "Caster");
-            // Measurement, not presentation: ~600 distance queries a step.
-            SpawnCompanion<Systems_PhysicsAudit>(enablePhysicsAudit && developmentBuild, "PhysicsAudit");
             SpawnScreenChrome();
             // Lighting honours a scene-authored instance: drop a tuned
             // Systems_ArenaLighting into an arena scene and the runtime spawn is
@@ -150,12 +144,9 @@ namespace PoSumo
                 SpawnSoftBody(wrestlerB);
             }
             SpawnCompanion<Systems_ClothSim2D>(enableClothSim && allowMediumFx, "ClothSim2D");
-            SpawnCompanion<Systems_BiomechXRay>(enableBiomechXRay && developmentBuild, "BiomechXRay");
             SpawnCompanion<Systems_GranularAudioEngine>(enableAudio && enableGranularAudio, "GranularAudioEngine");
             SpawnCompanion<Systems_InferenceBackend>(enableInferenceBackend, "InferenceBackend");
             SpawnCompanion<Systems_ProceduralVenue>(enableAtmosphere && enableProceduralVenue, "ProceduralVenue");
-            SpawnCompanion<Systems_SimSpeedController>(true, "SimSpeedController");
-            SpawnCompanion<Systems_MatchLifecycleHooks>(true, "MatchLifecycleHooks");
             SpawnCompanion<Systems_VoiceSfxMatrix>(enableAudio && enableVoice, "VoiceSfxMatrix");
 
             // ---- Responsive Layout & Audio Polish ----
@@ -167,10 +158,7 @@ namespace PoSumo
 
             // ---- AI, Autonomy & RL Runtime Companions (consolidated, brain-safe) ----
             SpawnCompanion<Systems_PolicyDirector>(true, "PolicyDirector");
-            GetComponentInChildren<Systems_PolicyDirector>()?.TryLoadResourcesSpecialists(
-                enable: Systems_PolicyDirector.SpecialistHandoverOverride);
             SpawnCompanion<Systems_ObsActionGuard>(true, "ObsActionGuard");
-            SpawnCompanion<Systems_UtilityDirector>(true, "UtilityDirector");
             SpawnCompanion<Systems_TacticalPlanner>(true, "TacticalPlanner");
             SpawnCompanion<Systems_KinematicsRingMemory>(true, "KinematicsRingMemory");
 
@@ -213,17 +201,6 @@ namespace PoSumo
                 return;
             }
 
-            Systems_AgentDebug debug = null;
-            if (enableAgentDebug && FindAnyObjectByType<Systems_AgentDebug>() == null)
-            {
-                debug = Systems_AgentDebug.Attach(transform, _hud.Overlay, this);
-            }
-
-            // Chrome gets its OWN named layer as a CHILD of Overlay (the debug
-            // panel stays on Overlay): the corner contract asserts the
-            // ScreenChromeLayer holds EXACTLY the five corners, and the first
-            // live harness run measured the shared panel as a sixth child.
-            // Fully-qualified because this partial's usings are UnityEngine only.
             var chromeLayer = new UnityEngine.UIElements.VisualElement();
             chromeLayer.style.position = UnityEngine.UIElements.Position.Absolute;
             chromeLayer.style.left = 0;
@@ -233,18 +210,13 @@ namespace PoSumo
             chromeLayer.pickingMode = UnityEngine.UIElements.PickingMode.Ignore;
             _hud.Overlay.Add(chromeLayer);
 
-            Systems_ScreenChrome chrome = Systems_ScreenChrome.Attach(
+            Systems_ScreenChrome.Attach(
                 transform, chromeLayer, TogglePause,
-                debug != null ? (System.Action)debug.Toggle : null,
+                null,
                 AppendFighterTelemetry);
 
-            // Decluttered player Settings (#19): one single DIAGNOSTICS door for all dev tools.
+            // Unified Diagnostics (Tab) + build stamp inside the single Settings sheet.
             _settings.AddDisplayInfo("BUILD", "v" + Application.version + "  ·  " + Systems_BuildStamp.Date);
-            _agentDebug = debug;
-            if (debug != null)
-            {
-                debug.BindChrome(chrome);
-            }
 
             _settings.AddDisplayAction("DIAGNOSTICS (TAB)", "OPEN", () =>
             {

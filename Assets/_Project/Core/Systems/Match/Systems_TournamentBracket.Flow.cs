@@ -121,11 +121,6 @@ namespace PoSumo
             {
                 return;
             }
-            // F3, as in the arena: TAB is the diagnostics overlay's (Systems_DiagOverlay).
-            if (keyboard.f3Key.wasPressedThisFrame && _agentDebug != null)
-            {
-                _agentDebug.Toggle();
-            }
             if (keyboard.escapeKey.wasPressedThisFrame)
             {
                 if (_onboardingOpen) ShowOnboarding(false);
@@ -169,7 +164,6 @@ namespace PoSumo
             }
             _autoTimer = 0f;
             Systems_TournamentState.BeginTournament();
-            _hasSaved = false;
             LaunchCurrentMatch();
         }
 
@@ -179,7 +173,6 @@ namespace PoSumo
         private void OnResume()
         {
             bool resumed = Systems_TournamentState.TryResume(_roster);
-            _hasSaved = false;
             _autoTimer = 0f;
             Refresh();
             if (!resumed)
