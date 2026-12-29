@@ -171,6 +171,15 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
+        public void HudButtons_AreNotKeyboardFocusableSoGameplayKeysNeverPause()
+        {
+            Assert.IsFalse(Systems_UiKit.MenuButton(() => { }).focusable);
+            Assert.IsFalse(Systems_UiKit.PauseButton(() => { }).focusable);
+            Assert.IsFalse(Systems_UiKit.PrimaryButton("FIGHT", () => { }).focusable);
+            Assert.IsFalse(Systems_UiKit.ChipButton("2P", () => { }, 48).focusable);
+        }
+
+        [Test]
         public void FormatRulesSummary_MatchesLiveTuningAndGrammar()
         {
             var tuning = ScriptableObject.CreateInstance<Systems_GameTuning>();

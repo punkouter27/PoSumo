@@ -628,6 +628,9 @@ namespace PoSumo
 
         private static void StyleButton(Button button, Color background, Color text, int height, int fontSize)
         {
+            // Keep HUD buttons out of WASD/Arrow/Space/Enter UI navigation focus so
+            // 1P/2P movement and shove keys never accidentally click the Pause menu mid-bout.
+            button.focusable = false;
             button.style.height = Mathf.Max(TOUCH_MIN, height);
             button.style.fontSize = fontSize;
             button.style.unityFontStyleAndWeight = FontStyle.Bold;

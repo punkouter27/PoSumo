@@ -116,13 +116,78 @@ namespace PoSumo
 
             // Smooth upright-keeping balance reflex across Pelvis, UpperBack & Chest using rb.rotation
             // directly (in Unity 2D, positive Z rotation is CCW = leaning left; right +X is negative Z).
+            ApplyHumanUprightStabilizer(moveIntentX, 1.0f);
+        }
+
+        /// Light upright-keeping balance reflex across Pelvis, UpperBack & Chest without
+        /// overriding any of the 13 joint motors — used at full strength by the fallback PD pose
+        /// and at gentle strength alongside the trained neural PlayerPilot.onnx brain so narrower
+        /// fighters stay stable on lower-friction arena clay while their 13 muscles step naturally.
+        public void ApplyHumanUprightStabilizer(float moveIntentX, float strength = 1.0f)
+        {
+            if (IsLimp || Torso == null || Chest == null || strength <= 0f) return;
             float targetRotDeg = -Mathf.Clamp(moveIntentX, -1f, 1f) * 1.5f;
-            ApplyUprightBalanceTorque(Torso, targetRotDeg, 300f * massScale, 52f * massScale);
+            float s = Mathf.Clamp(strength, 0f, 1.5f) * massScale;
+            ApplyUprightBalanceTorque(Torso, targetRotDeg, 300f * s, 52f * s);
             if (Parts != null && Parts.Length > 8 && Parts[8] != null)
             {
-                ApplyUprightBalanceTorque(Parts[8], targetRotDeg, 120f * massScale, 24f * massScale);
+                ApplyUprightBalanceTorque(Parts[8], targetRotDeg, 120f * s, 24f * s);
             }
-            ApplyUprightBalanceTorque(Chest, targetRotDeg, 260f * massScale, 44f * massScale);
+            ApplyUprightBalanceTorque(Chest, targetRotDeg, 260f * s, 44f * s);
+        }
+
+        /// Biomechanical anti-L-sit & anti-slump guard for PlayerPilot.onnx:
+        ///   - Does nothing while the fighter walks tall with feet underneath hips (pure neural muscles).
+        ///   - Intervenes immediately if hips sag (< 0.88m), feet drift ahead of the pelvis
+        ///     (comBehindFeet > 0.14m), or a leg locks straight out in front (hip < -24 deg, knee < 22 deg),
+        ///     tucking the feet cleanly back underneath the hips so the fighter can never sit down
+        ///     into an L-sit (zero upward anti-gravity force).
+        public void GuardHumanLegPosture(float hipHeightAboveGround, float moveIntentX)
+        {
+            if (IsLimp || Joints == null || _maxSpeed == null || Torso == null
+                || FootNear == null || FootFar == null) return;
+
+            float midFootX = (FootNear.position.x + FootFar.position.x) * 0.5f;
+            // Positive when feet are out in front of pelvis (about to sit back onto butt);
+            // negative when feet trail far behind pelvis (about to pitch forward onto knees).
+            float feetAheadOfHips = (midFootX - Torso.position.x) * facingSign;
+
+            bool lowHips = hipHeightAboveGround < 0.88f;
+            bool sittingBack = feetAheadOfHips > 0.14f;
+            bool pitchingForward = feetAheadOfHips < -0.18f;
+
+            float hipNear = Joints[0] != null ? Joints[0].jointAngle * facingSign : 0f;
+            float kneeNear = Joints[1] != null ? Joints[1].jointAngle * facingSign : 0f;
+            float hipFar = Joints[3] != null ? Joints[3].jointAngle * facingSign : 0f;
+            float kneeFar = Joints[4] != null ? Joints[4].jointAngle * facingSign : 0f;
+            bool lSitNear = hipNear < -24f && kneeNear < 22f;
+            bool lSitFar = hipFar < -24f && kneeFar < 22f;
+
+            if (!lowHips && !sittingBack && !pitchingForward && !lSitNear && !lSitFar) return;
+
+            float forwardIntent = Mathf.Clamp(moveIntentX, -1f, 1f) * facingSign;
+            bool deepLow = hipHeightAboveGround < 0.72f;
+            float hipTarget = deepLow ? -14f
+                : pitchingForward ? -16f
+                : (-8f - forwardIntent * 3f);
+            float kneeTarget = deepLow ? 38f
+                : sittingBack ? 28f
+                : pitchingForward ? 24f
+                : 22f;
+            float ankleTarget = -(hipTarget + kneeTarget);
+
+            if (lowHips || sittingBack || pitchingForward || lSitNear)
+            {
+                DriveBalanceJoint(0, hipTarget, 9.5f);
+                DriveBalanceJoint(1, kneeTarget, 9.5f);
+                DriveBalanceJoint(2, ankleTarget, 8.0f);
+            }
+            if (lowHips || sittingBack || pitchingForward || lSitFar)
+            {
+                DriveBalanceJoint(3, hipTarget, 9.5f);
+                DriveBalanceJoint(4, kneeTarget, 9.5f);
+                DriveBalanceJoint(5, ankleTarget, 8.0f);
+            }
         }
 
         private void DriveBalanceJoint(int jointIndex, float targetFacingDeg, float kp = 5.0f)

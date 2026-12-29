@@ -860,7 +860,10 @@ namespace PoSumo
             // network had to infer the task from the constants that appear in
             // locomotion mode (1,0,1 in the extended block) — an accident, not a
             // signal. With it, the policy can condition on the task explicitly.
-            bool fighting = mode == Mode.Sumo && opponent != null;
+            // In PlayerPilot runtime mode, always present the pure goal-conditioned
+            // locomotion task flag (0) so the policy faithfully obeys MoveX/Brace/Drive/Shove
+            // rather than triggering the training-arena's auto-charge sumo branch.
+            bool fighting = mode == Mode.Sumo && opponent != null && !_playerPilotRuntime;
             Observe(sensor,fighting ? 1f : 0f);                            // 1
 
             // Opponent torso (or, in Walk mode, a virtual target at ring center).
@@ -1251,6 +1254,11 @@ namespace PoSumo
             jerk /= MotorCount;
             actionRate2 /= MotorCount;
             LastLungeIntent = Mathf.Clamp(a[LUNGE_ACTION], -1f, 1f);
+            if (_playerPilotRuntime && !_pilotCmd.Brace && !_b.IsLimp
+                && _b.Chest != null && _b.Chest.transform.up.y > 0.55f)
+            {
+                _b.GuardHumanLegPosture(Torso.position.y - arenaGroundY, _pilotCmd.MoveX);
+            }
             _b.ClampAngularVelocities();
 
             // THE LUNGE - the fighter's own choice. A whole-body launch at the

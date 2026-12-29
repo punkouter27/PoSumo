@@ -597,21 +597,27 @@ namespace PoSumo
 
             VisualElement modeRow = Systems_UiKit.Row();
             modeRow.style.marginTop = Systems_UiKit.SPACE_3;
-            string[] modeNames = { "AI v AI", "1P v AI", "2P VERSUS" };
-            for (int i = 0; i < 3; i++)
+            Systems_MatchMode.PlayMode[] quickModes =
             {
-                var mode = (Systems_MatchMode.PlayMode)i;
+                Systems_MatchMode.PlayMode.OnePlayer,
+                Systems_MatchMode.PlayMode.TwoPlayer,
+            };
+            string[] modeNames = { "1P v AI", "2P VERSUS" };
+            for (int i = 0; i < quickModes.Length; i++)
+            {
+                Systems_MatchMode.PlayMode mode = quickModes[i];
+                int slot = (int)mode;
                 Button btn = Systems_UiKit.ChipButton(modeNames[i], () =>
                 {
                     _quickMode = mode;
                     RefreshQuickMatchUi();
                 }, 0);
-                btn.name = $"QuickModeBtn_{i}";
+                btn.name = $"QuickModeBtn_{slot}";
                 btn.style.flexGrow = 1;
                 btn.style.flexBasis = 0;
                 btn.style.fontSize = Systems_UiKit.FONT_MICRO;
                 btn.style.marginLeft = i == 0 ? 0 : Systems_UiKit.SPACE_1;
-                _quickModeButtons[i] = btn;
+                _quickModeButtons[slot] = btn;
                 modeRow.Add(btn);
             }
             _quickMatchCard.Add(modeRow);
@@ -718,6 +724,10 @@ namespace PoSumo
 
         private void RefreshQuickMatchUi()
         {
+            if (_quickMode == Systems_MatchMode.PlayMode.AiVsAi)
+            {
+                _quickMode = Systems_MatchMode.PlayMode.OnePlayer;
+            }
             for (int i = 0; i < _quickModeButtons.Length; i++)
             {
                 if (_quickModeButtons[i] == null) continue;
@@ -747,11 +757,9 @@ namespace PoSumo
             }
             if (_quickControlsHint != null)
             {
-                _quickControlsHint.text = _quickMode == Systems_MatchMode.PlayMode.OnePlayer
-                    ? "P1: A/D or Left/Right Move · W/Up Drive · S/Down Brace · Space Shove · E Throw"
-                    : _quickMode == Systems_MatchMode.PlayMode.TwoPlayer
-                        ? "P1: A/D Move, W/S, Space/E   |   P2: Left/Right Move, Up/Down, Enter/RShift"
-                        : "Both fighters are driven live by their trained neural-network policies.";
+                _quickControlsHint.text = _quickMode == Systems_MatchMode.PlayMode.TwoPlayer
+                    ? "P1: A/D Move, W/S, Space/E   |   P2: Left/Right Move, Up/Down, Enter/RShift"
+                    : "P1: A/D or Left/Right Move · W/Up Drive · S/Down Brace · Space Shove · E Throw";
             }
         }
 

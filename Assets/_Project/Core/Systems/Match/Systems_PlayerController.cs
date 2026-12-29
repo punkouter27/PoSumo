@@ -58,6 +58,8 @@ namespace PoSumo
 
         public int ShoveCountA { get; private set; }
         public int ShoveCountB { get; private set; }
+        public int ThrowCountA { get; private set; }
+        public int ThrowCountB { get; private set; }
 
         /// Sets virtual / touch input for teamId (0 = P1, 1 = P2).
         public void SetVirtualInput(int teamId, float moveX, bool drive, bool brace, bool shove, bool throwAction)
@@ -120,11 +122,19 @@ namespace PoSumo
             float staminaScale = Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(stamina01));
             float moveX = Mathf.Clamp(input.MoveX, -1f, 1f);
 
-            // Soft speed taper so holding Left/Right glides smoothly without flinging or tipping.
+            // Soft speed taper prevents flinging at top speed; mild braking boost on reversals
+            // keeps Left<->Right direction switches crisp without exceeding MAX_GENTLE_SPEED.
             float speedFactor = 1f;
-            if (Mathf.Abs(moveX) > 0.01f && Mathf.Sign(moveX) == Mathf.Sign(currentVelX))
+            if (Mathf.Abs(moveX) > 0.01f)
             {
-                speedFactor = Mathf.Clamp01(1f - Mathf.Abs(currentVelX) / MAX_GENTLE_SPEED);
+                if (Mathf.Sign(moveX) == Mathf.Sign(currentVelX))
+                {
+                    speedFactor = Mathf.Clamp01(1f - Mathf.Abs(currentVelX) / MAX_GENTLE_SPEED);
+                }
+                else if (Mathf.Abs(currentVelX) > 0.05f)
+                {
+                    speedFactor = 1.35f;
+                }
             }
             float fx = moveX * MOVE_FORCE * staminaScale * speedFactor;
 
@@ -247,7 +257,7 @@ namespace PoSumo
                 {
                     input.Drive = kb.upArrowKey.isPressed;
                     input.Brace = kb.downArrowKey.isPressed;
-                    input.Shove = kb.enterKey.isPressed || kb.rightCtrlKey.isPressed;
+                    input.Shove = kb.enterKey.isPressed || kb.numpadEnterKey.isPressed || kb.rightCtrlKey.isPressed;
                     input.Throw = kb.rightShiftKey.isPressed;
                 }
             }
@@ -271,15 +281,87 @@ namespace PoSumo
             if (self == null || self.Torso == null || self.Chest == null) return;
 
             // If trained PlayerPilot.onnx is deployed, stream live player commands directly
-            // into the neural muscle brain (zero external cheat glide forces).
+            // into the 13-joint neural muscle brain and layer only a light upright & footwork
+            // stabilizer so every fighter physique stays balanced on 0.55 arena clay.
             if (agent != null && agent.IsPlayerPilotActive)
             {
                 agent.SetPlayerPilotCommand(input.MoveX, input.Drive, input.Brace, input.Shove);
-                if (input.Shove && Time.time >= _nextShoveAt[teamId])
+                self.ApplyHumanUprightStabilizer(input.MoveX, 1.20f);
+
+                // Grounded biomechanical anti-L-sit & anti-slump guard (zero anti-gravity lift):
+                // pure neural muscles step freely when tall & centered; if feet drift ahead of hips
+                // or a leg locks straight out in front, knees flex to tuck feet back under hips.
+                float hipH = self.Torso.position.y - agent.arenaGroundY;
+                if (!input.Brace && !self.IsLimp && self.Chest.transform.up.y > 0.55f)
                 {
-                    _nextShoveAt[teamId] = Time.time + SHOVE_COOLDOWN;
+                    self.GuardHumanLegPosture(hipH, input.MoveX);
+                }
+
+                float pilotNow = Time.time;
+                float pilotMass = Mathf.Clamp(self.massScale, 0.85f, 1.35f);
+                ControlOutput pilotOut = ComputeControlForces(
+                    in input,
+                    self.facingSign,
+                    self.Stamina,
+                    roundLive: true,
+                    isLimp: self.IsLimp,
+                    canShove: pilotNow >= _nextShoveAt[teamId],
+                    canThrow: pilotNow >= _nextThrowAt[teamId],
+                    currentVelX: self.Torso.linearVelocity.x);
+
+                // Lower-body responsiveness assist alongside the 13 neural muscle joints.
+                // Grounded-only stride unweighting (<= 22% body weight) keeps feet planted on clay.
+                bool pilotMoving = Mathf.Abs(input.MoveX) > 0.05f || input.Drive;
+                float pilotUnweight = (pilotMoving && !input.Brace && (self.FootDownNear || self.FootDownFar))
+                    ? 150f * pilotMass
+                    : 0f;
+                Vector2 assistForce = pilotOut.TorsoForce * pilotMass;
+                self.Torso.AddForce(new Vector2(assistForce.x * 0.42f, assistForce.y + pilotUnweight * 0.55f));
+                self.Chest.AddForce(new Vector2(assistForce.x * 0.14f, pilotUnweight * 0.45f));
+                if (self.Parts != null && self.Parts.Length > 5)
+                {
+                    if (self.Parts[1] != null) self.Parts[1].AddForce(new Vector2(assistForce.x * 0.13f, 0f));
+                    if (self.Parts[4] != null) self.Parts[4].AddForce(new Vector2(assistForce.x * 0.13f, 0f));
+                    if (self.Parts[2] != null) self.Parts[2].AddForce(new Vector2(assistForce.x * 0.09f, 0f));
+                    if (self.Parts[5] != null) self.Parts[5].AddForce(new Vector2(assistForce.x * 0.09f, 0f));
+                }
+
+                if (input.Brace || (!pilotMoving && (self.FootDownNear || self.FootDownFar)))
+                {
+                    float damp = input.Brace ? 0.84f : 0.78f;
+                    self.Torso.linearVelocity = new Vector2(self.Torso.linearVelocity.x * damp, self.Torso.linearVelocity.y);
+                    self.Chest.linearVelocity = new Vector2(self.Chest.linearVelocity.x * damp, self.Chest.linearVelocity.y);
+                    if (self.Parts != null && self.Parts.Length > 4)
+                    {
+                        if (self.Parts[1] != null) self.Parts[1].linearVelocity = new Vector2(self.Parts[1].linearVelocity.x * damp, self.Parts[1].linearVelocity.y);
+                        if (self.Parts[4] != null) self.Parts[4].linearVelocity = new Vector2(self.Parts[4].linearVelocity.x * damp, self.Parts[4].linearVelocity.y);
+                    }
+                }
+
+                if (pilotOut.TriggeredShove)
+                {
+                    _nextShoveAt[teamId] = pilotNow + SHOVE_COOLDOWN;
+                    self.Chest.AddForce(pilotOut.ShoveImpulse * 0.65f, ForceMode2D.Impulse);
+                    if (opp != null && opp.Torso != null
+                        && Vector2.Distance(self.Torso.position, opp.Torso.position) < 1.35f)
+                    {
+                        opp.Torso.AddForce(pilotOut.ShoveImpulse * 0.65f, ForceMode2D.Impulse);
+                    }
                     if (teamId == 0) ShoveCountA++; else ShoveCountB++;
                     Systems_UiAudioCues.PlayTap(0.95f);
+                }
+                if (pilotOut.TriggeredThrow)
+                {
+                    _nextThrowAt[teamId] = pilotNow + THROW_COOLDOWN;
+                    self.Chest.AddTorque(pilotOut.ChestTorque, ForceMode2D.Impulse);
+                    if (opp != null && opp.Chest != null
+                        && Vector2.Distance(self.Torso.position, opp.Torso.position) < 1.45f)
+                    {
+                        opp.Chest.AddTorque(-pilotOut.ChestTorque * 0.85f, ForceMode2D.Impulse);
+                        opp.Torso.AddForce(new Vector2(self.facingSign * 16f, 12f), ForceMode2D.Impulse);
+                    }
+                    if (teamId == 0) ThrowCountA++; else ThrowCountB++;
+                    Systems_UiAudioCues.PlayTap(1.05f);
                 }
                 return;
             }
@@ -347,6 +429,13 @@ namespace PoSumo
             {
                 _nextThrowAt[teamId] = now + THROW_COOLDOWN;
                 self.Chest.AddTorque(outF.ChestTorque, ForceMode2D.Impulse);
+                if (opp != null && opp.Chest != null
+                    && Vector2.Distance(self.Torso.position, opp.Torso.position) < 1.45f)
+                {
+                    opp.Chest.AddTorque(-outF.ChestTorque * 0.85f, ForceMode2D.Impulse);
+                    opp.Torso.AddForce(new Vector2(self.facingSign * 16f, 12f), ForceMode2D.Impulse);
+                }
+                if (teamId == 0) ThrowCountA++; else ThrowCountB++;
                 Systems_UiAudioCues.PlayTap(1.18f);
             }
         }
