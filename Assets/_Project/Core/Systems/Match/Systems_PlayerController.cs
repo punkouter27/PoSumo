@@ -47,6 +47,8 @@ namespace PoSumo
         public const float THROW_STAMINA = 0.12f;
 
         private Systems_GameMatchManager _manager;
+        private Agent_Biped _agentA;
+        private Agent_Biped _agentB;
         private Agent_BipedBody _bodyA;
         private Agent_BipedBody _bodyB;
         private readonly ControlInput[] _virtualInput = new ControlInput[2];
@@ -155,8 +157,10 @@ namespace PoSumo
         {
             _manager = FindAnyObjectByType<Systems_GameMatchManager>();
             if (_manager == null) return;
-            _bodyA = _manager.wrestlerA != null ? _manager.wrestlerA.GetComponent<Agent_BipedBody>() : null;
-            _bodyB = _manager.wrestlerB != null ? _manager.wrestlerB.GetComponent<Agent_BipedBody>() : null;
+            _agentA = _manager.wrestlerA;
+            _agentB = _manager.wrestlerB;
+            _bodyA = _agentA != null ? _agentA.GetComponent<Agent_BipedBody>() : null;
+            _bodyB = _agentB != null ? _agentB.GetComponent<Agent_BipedBody>() : null;
             AttachHudBadges();
         }
 
@@ -193,12 +197,12 @@ namespace PoSumo
             if (Systems_MatchMode.IsHumanControlled(0) && _bodyA != null)
             {
                 ControlInput input = MergeInput(0, ReadDeviceInput(0));
-                ApplyToBody(0, _bodyA, _bodyB, in input);
+                ApplyToBody(0, _agentA, _bodyA, _bodyB, in input);
             }
             if (Systems_MatchMode.IsHumanControlled(1) && _bodyB != null)
             {
                 ControlInput input = MergeInput(1, ReadDeviceInput(1));
-                ApplyToBody(1, _bodyB, _bodyA, in input);
+                ApplyToBody(1, _agentB, _bodyB, _bodyA, in input);
             }
         }
 
@@ -262,9 +266,23 @@ namespace PoSumo
             return input;
         }
 
-        private void ApplyToBody(int teamId, Agent_BipedBody self, Agent_BipedBody opp, in ControlInput input)
+        private void ApplyToBody(int teamId, Agent_Biped agent, Agent_BipedBody self, Agent_BipedBody opp, in ControlInput input)
         {
             if (self == null || self.Torso == null || self.Chest == null) return;
+
+            // If trained PlayerPilot.onnx is deployed, stream live player commands directly
+            // into the neural muscle brain (zero external cheat glide forces).
+            if (agent != null && agent.IsPlayerPilotActive)
+            {
+                agent.SetPlayerPilotCommand(input.MoveX, input.Drive, input.Brace, input.Shove);
+                if (input.Shove && Time.time >= _nextShoveAt[teamId])
+                {
+                    _nextShoveAt[teamId] = Time.time + SHOVE_COOLDOWN;
+                    if (teamId == 0) ShoveCountA++; else ShoveCountB++;
+                    Systems_UiAudioCues.PlayTap(0.95f);
+                }
+                return;
+            }
 
             // Advance gentle footwork stride only while actively moving left/right.
             if (Mathf.Abs(input.MoveX) > 0.05f || input.Drive)

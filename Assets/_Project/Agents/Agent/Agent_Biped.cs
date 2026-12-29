@@ -52,6 +52,8 @@ namespace PoSumo
         public bool tendencyObservations = false;
         public bool beltGripActions = false;
         public bool variableLunge = false;
+        [Tooltip("Adds 5 goal-conditioned player-command observations (moveX, drive, brace, shove, massScale) for PlayerPilot.onnx.")]
+        public bool playerPilotObservations = false;
         [Range(1, 8)] public int numStackedVectorObservations = 1;
         [Tooltip("ML-Agents DecisionRequester period. Legacy brains trained at 5; the extended Matt brain at 3.")]
         public int decisionPeriod = 5;
@@ -210,8 +212,37 @@ namespace PoSumo
         /// The sumo-school reward provider, read by the PlayMode penalty test.
         public Reward_SumoObjective SumoObjective => _sumoObjective;
         private readonly Reward_WalkObjective _walkObjective = new Reward_WalkObjective();
-        /// Shared by both schools on purpose — see Reward_StepCadence.
+        private readonly Reward_PlayerPilot _playerPilotObjective = new Reward_PlayerPilot();
+        /// Shared by all schools on purpose — see Reward_StepCadence.
         private readonly Reward_StepCadence _cadence = new Reward_StepCadence();
+
+        /// Resource path for the optional trained PlayerPilot ONNX brain (Resources/PlayerPilot.onnx).
+        public const string PLAYER_PILOT_RESOURCE = "PlayerPilot";
+
+        private bool _playerPilotTraining;
+        private bool _playerPilotRuntime;
+        private Reward_PlayerPilot.PilotCommand _pilotCmd;
+        private int _pilotStage;
+        private float _pilotShoveImpulse;
+        private float _nextPilotCmdAt;
+        private float _pilotShoveUntil;
+        private float _nextPilotPerturbAt;
+
+        /// True when this fighter is driven by the goal-conditioned PlayerPilot policy
+        /// (either during -posumoPlayerPilot training or at runtime with PlayerPilot.onnx).
+        public bool IsPlayerPilotActive => _playerPilotRuntime || _playerPilotTraining;
+
+        /// Feeds live human controls (world MoveX -1..+1, Drive, Brace, Shove) into PlayerPilot.
+        public void SetPlayerPilotCommand(float moveX, bool drive, bool brace, bool shove)
+        {
+            _pilotCmd = new Reward_PlayerPilot.PilotCommand
+            {
+                MoveX = Mathf.Clamp(moveX, -1f, 1f),
+                Drive = drive,
+                Brace = brace,
+                Shove = shove,
+            };
+        }
 
         protected override void Awake()
         {
@@ -248,6 +279,23 @@ namespace PoSumo
             if (Systems_TrainingFlags.ForceTendencyObservations) tendencyObservations = true;
             if (Systems_TrainingFlags.ForceBeltGripActions) beltGripActions = true;
             if (Systems_TrainingFlags.ForceVariableLunge) variableLunge = true;
+
+            // Goal-conditioned PlayerPilot mode (either -posumoPlayerPilot training env or
+            // optional deployed Resources/PlayerPilot.onnx for human-controlled 1P/2P fighters).
+            if (Systems_TrainingFlags.ForcePlayerPilot)
+            {
+                _playerPilotTraining = true;
+                ApplyPlayerPilotSpec(null);
+            }
+            else if (mode == Mode.Sumo && Systems_MatchMode.IsHumanControlled(teamId))
+            {
+                var pilotModel = Resources.Load<Unity.InferenceEngine.ModelAsset>(PLAYER_PILOT_RESOURCE);
+                if (pilotModel != null)
+                {
+                    _playerPilotRuntime = true;
+                    ApplyPlayerPilotSpec(pilotModel);
+                }
+            }
 
             // Both are configured unconditionally, including when `character` is
             // null: Configure no-ops on null and leaves the provider on the
@@ -292,7 +340,32 @@ namespace PoSumo
             + (extendedObservations ? 3 : 0) + (intentObservations ? 2 : 0)
             + (balanceObservations ? 2 : 0) + (beltGripObservations ? 2 : 0)
             + (opponentLimbObservations ? 9 : 0) + (opponentMetaObservations ? 3 : 0)
-            + (opponentBalanceObservations ? 2 : 0) + (tendencyObservations ? 4 : 0);
+            + (opponentBalanceObservations ? 2 : 0) + (tendencyObservations ? 4 : 0)
+            + (playerPilotObservations ? 5 : 0);
+
+        /// Configures the fixed 58-obs / 14-action PlayerPilot spec (shared identically
+        /// between training and runtime ONNX inference).
+        private void ApplyPlayerPilotSpec(Unity.InferenceEngine.ModelAsset pilotModel)
+        {
+            behaviorName = PLAYER_PILOT_RESOURCE;
+            contactObservations = true;
+            staminaObservation = true;
+            extendedObservations = true;
+            intentObservations = false;
+            balanceObservations = true;
+            beltGripObservations = false;
+            opponentLimbObservations = false;
+            opponentMetaObservations = false;
+            opponentBalanceObservations = false;
+            tendencyObservations = false;
+            playerPilotObservations = true;
+            beltGripActions = false;
+            variableLunge = false;
+            numStackedVectorObservations = 1;
+            decisionPeriod = 2;
+            inferenceModel = pilotModel;
+            inferenceOnly = pilotModel != null;
+        }
 
         /// The action length this fighter's flags actually consume (14 for all shipped brains).
         public int ResolvedActionCount =>
@@ -1031,6 +1104,15 @@ namespace PoSumo
                 }
             }
 
+            if (playerPilotObservations)                                          // +5
+            {
+                Observe(sensor, San(Mathf.Clamp(_pilotCmd.MoveX, -1f, 1f) * Fs));
+                Observe(sensor, _pilotCmd.Drive ? 1f : 0f);
+                Observe(sensor, _pilotCmd.Brace ? 1f : 0f);
+                Observe(sensor, _pilotCmd.Shove ? 1f : 0f);
+                Observe(sensor, San(Mathf.Clamp((_b.massScale - 1f) / 0.5f, -1f, 1f)));
+            }
+
             EmitObservations(sensor);
         }
 
@@ -1113,11 +1195,11 @@ namespace PoSumo
                 _pendingImpact = 0f;
                 return;
             }
-            if (mode == Mode.Sumo && !suppressEpisodeControl && Systems_MatchMode.IsHumanControlled(teamId))
+            if (mode == Mode.Sumo && !suppressEpisodeControl && Systems_MatchMode.IsHumanControlled(teamId) && !_playerPilotRuntime)
             {
-                // Human-controlled fighter (1P P1 or 2P P1/P2): Systems_PlayerController drives
-                // the 50 Hz balance stance + gentle Left/Right movement instead of letting the
-                // fight ONNX auto-attack or auto-lunge against the player.
+                // Human-controlled fighter without deployed PlayerPilot.onnx:
+                // Systems_PlayerController drives the 50 Hz PD balance stance + gentle movement
+                // instead of letting the fight ONNX auto-attack or auto-lunge against the player.
                 LastLungeIntent = 0f;
                 _pendingImpact = 0f;
                 return;
@@ -1189,6 +1271,7 @@ namespace PoSumo
                 lungeLift = Mathf.Lerp(0.05f, 0.45f, (Mathf.Clamp(a[extraActionIdx], -1f, 1f) + 1f) * 0.5f);
             }
             if (mode == Mode.Sumo && opponent != null && !suppressEpisodeControl
+                && !IsPlayerPilotActive
                 && a[LUNGE_ACTION] > LUNGE_THRESHOLD && Time.fixedTime >= _nextLungeTime
                 && !IsDown && (_b.FootDownNear || _b.FootDownFar))
             {
@@ -1261,6 +1344,24 @@ namespace PoSumo
                 else
                 {
                     AddReward(GET_UP_RISE_REWARD * (torsoY - _lastTorsoY));
+                }
+                _lastTorsoY = torsoY;
+                return;
+            }
+
+            if (_playerPilotTraining)
+            {
+                TickPlayerPilotTraining();
+                AddReward(_playerPilotObjective.Evaluate(_b, _cadence, in _pilotCmd, in ctx, BalanceOffset(false)));
+                _pendingImpact = 0f;
+                if (mode == Mode.Walk)
+                {
+                    if (IsDown || upright < 0.30f || Mathf.Abs(xLocal) > 7.5f)
+                    {
+                        SetReward(-1.5f);
+                        EndEpisode();
+                        return;
+                    }
                 }
                 _lastTorsoY = torsoY;
                 return;
@@ -1381,6 +1482,23 @@ namespace PoSumo
             _b.RandomizePhysique(ep.GetWithDefault("mass_jitter", 0f),
                                  ep.GetWithDefault("damping_jitter", 0f));
 
+            if (_playerPilotTraining)
+            {
+                _pilotStage = Mathf.Clamp(Mathf.RoundToInt(ep.GetWithDefault("pilot_stage", 0f)), 0, 3);
+                _pilotShoveImpulse = Mathf.Max(0f, ep.GetWithDefault("pilot_shove_impulse", 0f));
+                _playerPilotObjective.OverridePenalties(
+                    ep.GetWithDefault("slip_penalty", 0.0006f),
+                    ep.GetWithDefault("jerk2_penalty", 0.0003f),
+                    ep.GetWithDefault("joint_torque_penalty", 0.0003f),
+                    ep.GetWithDefault("joint_velocity_penalty", 0.00015f),
+                    ep.GetWithDefault("action_rate_penalty", 0.0003f),
+                    ep.GetWithDefault("effort_penalty", 0.0004f));
+                _pilotCmd = default;
+                _pilotShoveUntil = 0f;
+                _nextPilotCmdAt = Time.fixedTime + Random.Range(0.6f, 1.4f);
+                _nextPilotPerturbAt = Time.fixedTime + Random.Range(1.8f, 3.6f);
+            }
+
             if (mode != Mode.Walk || suppressEpisodeControl) return;
 
             // TRAINING WHEELS, NOT A REFLEX. Unlike the always-on postural torque in
@@ -1390,6 +1508,54 @@ namespace PoSumo
             // (Real01: 0.5 -> 0.25 -> 0). It lets a policy discover a tall gait
             // while falling from it is still rare, then hands the weight back.
             _standAssist = Mathf.Clamp01(ep.GetWithDefault("stand_assist", 0f));
+        }
+
+        /// Advances randomized player commands & recovery shoves during -posumoPlayerPilot training.
+        ///   Stage 0: calm balance + push recovery
+        ///   Stage 1: gentle forward/backward walking & reversals
+        ///   Stage 2: full controls (idle, walk, brace, drive, shove)
+        ///   Stage 3: full controls + live sparring + stronger perturbations
+        private void TickPlayerPilotTraining()
+        {
+            float now = Time.fixedTime;
+            if (_pilotShoveImpulse > 0.1f && now >= _nextPilotPerturbAt)
+            {
+                _nextPilotPerturbAt = now + Random.Range(2.0f, 4.2f);
+                float dir = Random.value < 0.5f ? -1f : 1f;
+                float mag = Random.Range(0.55f, 1.0f) * _pilotShoveImpulse * _b.massScale;
+                if (_b.Chest != null) _b.Chest.AddForce(new Vector2(dir * mag, 0f), ForceMode2D.Impulse);
+            }
+
+            if (now >= _nextPilotCmdAt)
+            {
+                _nextPilotCmdAt = now + Random.Range(1.2f, 2.6f);
+                _pilotCmd = default;
+                if (_pilotStage >= 1)
+                {
+                    float r = Random.value;
+                    if (_pilotStage == 1)
+                    {
+                        if (r < 0.34f) _pilotCmd.MoveX = 0f;
+                        else if (r < 0.67f) _pilotCmd.MoveX = 1f;
+                        else _pilotCmd.MoveX = -1f;
+                    }
+                    else
+                    {
+                        if (r < 0.20f) _pilotCmd.MoveX = 0f;
+                        else if (r < 0.45f) _pilotCmd.MoveX = 1f;
+                        else if (r < 0.70f) _pilotCmd.MoveX = -1f;
+                        else if (r < 0.84f) _pilotCmd.Brace = true;
+                        else _pilotCmd.Drive = true;
+
+                        if (Random.value < 0.25f)
+                        {
+                            _pilotShoveUntil = now + 0.35f;
+                        }
+                    }
+                }
+            }
+
+            _pilotCmd.Shove = now < _pilotShoveUntil;
         }
 
         /// Upward support on the pelvis while the walker carries itself low.

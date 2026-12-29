@@ -132,6 +132,37 @@ namespace PoSumo.Tests.EditMode
         }
 
         [Test]
+        public void PlayerPilotObjective_RewardsCommandMatchingBalanceBraceAndShove()
+        {
+            var pilot = new Reward_PlayerPilot();
+            var walkCmd = new Reward_PlayerPilot.PilotCommand { MoveX = 1f };
+            var braceCmd = new Reward_PlayerPilot.PilotCommand { Brace = true };
+            var shoveCmd = new Reward_PlayerPilot.PilotCommand { Shove = true };
+
+            Assert.AreEqual(Reward_PlayerPilot.GENTLE_WALK_SPEED, Reward_PlayerPilot.TargetFacingSpeed(in walkCmd, 1f), 1e-4f);
+            Assert.AreEqual(-Reward_PlayerPilot.GENTLE_WALK_SPEED, Reward_PlayerPilot.TargetFacingSpeed(in walkCmd, -1f), 1e-4f);
+            Assert.AreEqual(0f, Reward_PlayerPilot.TargetFacingSpeed(in braceCmd, 1f), 1e-4f);
+            Assert.Less(Reward_PlayerPilot.TargetTorsoHeight(in braceCmd), Reward_PlayerPilot.TargetTorsoHeight(in walkCmd));
+
+            var matched = new Reward_Context(
+                1f, 0f, new Vector2(0f, 0.96f), new Vector2(1.1f, 0f), 0.96f,
+                1f, 0.25f, 0f, 0f, 0f, 0f, false, false, 0f, 3f);
+            var wrongDir = new Reward_Context(
+                1f, 0f, new Vector2(0f, 0.96f), new Vector2(-1.1f, 0f), 0.96f,
+                1f, 0.25f, 0f, 0f, 0f, 0f, false, false, 0f, 3f);
+            Assert.Greater(
+                pilot.EvaluatePure(in walkCmd, in matched, 0f, true, 0f, 0f, 0.002f),
+                pilot.EvaluatePure(in walkCmd, in wrongDir, 0f, true, 0f, 0f, 0f));
+
+            var standing = new Reward_Context(
+                1f, 0f, new Vector2(0f, 0.96f), Vector2.zero, 0.96f,
+                1f, 0.25f, 0f, 0f, 0f, 0f, false, false, 0f, 3f);
+            Assert.Greater(
+                pilot.EvaluatePure(in shoveCmd, in standing, 0f, true, 0f, 2.0f, 0f),
+                pilot.EvaluatePure(in shoveCmd, in standing, 0f, true, 0f, 0f, 0f));
+        }
+
+        [Test]
         public void SpacePauseGuard_DisablesSpacePauseWhenP1IsHumanControlled()
         {
             Assert.IsTrue(Systems_GameMatchManager.ShouldSpaceTogglePause(isMatchOver: false, p1HumanControlled: false));

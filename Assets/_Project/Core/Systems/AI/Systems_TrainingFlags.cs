@@ -30,6 +30,7 @@ namespace PoSumo
         private const string STATIC_KINETIC_FRICTION_ARG = "-posumoStaticKineticFriction";
         private const string ENHANCED_GRAPPLING_ARG = "-posumoEnhancedGrappling";
         private const string REALISM_PHYSICS_ARG = "-posumoRealismPhysics";
+        private const string PLAYER_PILOT_ARG = "-posumoPlayerPilot";
 
         private static bool _resolved;
         private static bool _balance;
@@ -44,6 +45,7 @@ namespace PoSumo
         private static bool _extendedSelfCollision;
         private static bool _staticKineticFriction;
         private static bool _enhancedGrappling;
+        private static bool _playerPilot;
 
         [RuntimeInitializeOnLoadMethod(RuntimeInitializeLoadType.SubsystemRegistration)]
         private static void ResetOnPlaySessionStart()
@@ -61,6 +63,7 @@ namespace PoSumo
             _extendedSelfCollision = false;
             _staticKineticFriction = false;
             _enhancedGrappling = false;
+            _playerPilot = false;
         }
 
         /// True when this env player was launched with -posumoBalanceObs (or -posumoNextGenAll).
@@ -76,6 +79,8 @@ namespace PoSumo
         public static bool ForceExtendedSelfCollision { get { Resolve(); return _extendedSelfCollision; } }
         public static bool ForceStaticKineticFriction { get { Resolve(); return _staticKineticFriction; } }
         public static bool ForceEnhancedGrappling { get { Resolve(); return _enhancedGrappling; } }
+        /// True when launched with -posumoPlayerPilot (goal-conditioned 1P/2P human-pilot training).
+        public static bool ForcePlayerPilot { get { Resolve(); return _playerPilot; } }
 
         private static void Resolve()
         {
@@ -114,6 +119,11 @@ namespace PoSumo
                 else if (string.Equals(a, EXTENDED_SELF_COLLISION_ARG, System.StringComparison.OrdinalIgnoreCase)) _extendedSelfCollision = true;
                 else if (string.Equals(a, STATIC_KINETIC_FRICTION_ARG, System.StringComparison.OrdinalIgnoreCase)) _staticKineticFriction = true;
                 else if (string.Equals(a, ENHANCED_GRAPPLING_ARG, System.StringComparison.OrdinalIgnoreCase)) _enhancedGrappling = true;
+                else if (string.Equals(a, PLAYER_PILOT_ARG, System.StringComparison.OrdinalIgnoreCase))
+                {
+                    _playerPilot = true;
+                    Systems_Log.Info("[TRAINFLAGS] PlayerPilot goal-conditioned mode forced ON for this env");
+                }
             }
         }
     }

@@ -1,0 +1,129 @@
+# PlayerPilot - Goal-Conditioned 1P/2P Human-Controlled Active Ragdoll Brain.
+#   Env args: --env-args -posumoPlayerPilot
+#   58 observations (43 base + 4 contact + 1 stamina + 3 extended + 2 balance + 5 player commands),
+#   14 continuous actions (13 joint muscles; lunge slot unused), decisionPeriod = 2 (25 Hz).
+#   4-stage curriculum designed for a 10-hour run (calibrated to measured steps/sec):
+#     Stage 0 (0-18%):   Calm upright balance & push recovery (stand_assist anneals to 0)
+#     Stage 1 (18-45%):  Gentle forward/backward suri-ashi walking & rapid reversals
+#     Stage 2 (45-72%):  Full controls (idle, walk, brace, drive, shove)
+#     Stage 3 (72-100%): Full controls + live sparring + stronger perturbations & physique jitter
+
+behaviors:
+  PlayerPilot:
+    trainer_type: ppo
+    hyperparameters:
+      batch_size: 1024
+      buffer_size: 16384
+      learning_rate: 1.5e-04
+      beta: 4.0e-03
+      epsilon: 0.2
+      lambd: 0.95
+      num_epoch: 3
+      learning_rate_schedule: linear
+    network_settings:
+      normalize: true
+      hidden_units: 256
+      num_layers: 2
+      vis_encode_type: simple
+      memory:
+        memory_size: 128
+        sequence_length: 32
+    reward_signals:
+      extrinsic:
+        gamma: 0.995
+        strength: 1.0
+    keep_checkpoints: 6
+    checkpoint_interval: 250000
+    max_steps: 45000000
+    time_horizon: 1000
+    summary_freq: 25000
+    threaded: true
+
+environment_parameters:
+  pilot_stage:
+    curriculum:
+      - name: Stage0_BalanceAndRecovery
+        completion_criteria:
+          measure: progress
+          threshold: 0.18
+          behavior: PlayerPilot
+        value: 0.0
+      - name: Stage1_GentleWalkAndReversals
+        completion_criteria:
+          measure: progress
+          threshold: 0.45
+          behavior: PlayerPilot
+        value: 1.0
+      - name: Stage2_FullControls
+        completion_criteria:
+          measure: progress
+          threshold: 0.72
+          behavior: PlayerPilot
+        value: 2.0
+      - name: Stage3_LiveSparringRobustness
+        value: 3.0
+
+  stand_assist:
+    curriculum:
+      - name: AssistBootstrap
+        completion_criteria:
+          measure: progress
+          threshold: 0.05
+          behavior: PlayerPilot
+        value: 0.35
+      - name: AssistFade
+        completion_criteria:
+          measure: progress
+          threshold: 0.12
+          behavior: PlayerPilot
+        value: 0.15
+      - name: AssistOff
+        value: 0.0
+
+  pilot_shove_impulse:
+    curriculum:
+      - name: ShoveCalm
+        completion_criteria:
+          measure: progress
+          threshold: 0.08
+          behavior: PlayerPilot
+        value: 0.0
+      - name: ShoveLight
+        completion_criteria:
+          measure: progress
+          threshold: 0.30
+          behavior: PlayerPilot
+        value: 10.0
+      - name: ShoveMedium
+        completion_criteria:
+          measure: progress
+          threshold: 0.70
+          behavior: PlayerPilot
+        value: 18.0
+      - name: ShoveStrong
+        value: 24.0
+
+  mass_jitter:
+    curriculum:
+      - name: NominalMass
+        completion_criteria:
+          measure: progress
+          threshold: 0.25
+          behavior: PlayerPilot
+        value: 0.08
+      - name: FullRosterPhysique
+        value: 0.25
+
+  damping_jitter: 0.10
+  obs_delay_max: 1
+  spawn_gap_half: 1.25
+  shrink_start: 18.0
+  platform_difficulty: 0.25
+  shove_impulse: 0.0
+  get_up_chance: 0.0
+  effort_penalty: 0.0004
+  slip_penalty: 0.0006
+  jerk2_penalty: 0.0003
+  joint_torque_penalty: 0.0003
+  joint_velocity_penalty: 0.00015
+  action_rate_penalty: 0.0003
