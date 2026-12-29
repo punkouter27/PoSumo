@@ -748,9 +748,9 @@ namespace PoSumo
             if (_quickControlsHint != null)
             {
                 _quickControlsHint.text = _quickMode == Systems_MatchMode.PlayMode.OnePlayer
-                    ? "P1: A/D Move · W Drive · S Brace · Space Shove · E Throw (Gamepad & Mobile Touch supported)"
+                    ? "P1: A/D or Left/Right Move · W/Up Drive · S/Down Brace · Space Shove · E Throw"
                     : _quickMode == Systems_MatchMode.PlayMode.TwoPlayer
-                        ? "P1: WASD + Space/E   |   P2: Arrows + Enter/RShift (or Gamepads 1 & 2)"
+                        ? "P1: A/D Move, W/S, Space/E   |   P2: Left/Right Move, Up/Down, Enter/RShift"
                         : "Both fighters are driven live by their trained neural-network policies.";
             }
         }
@@ -785,9 +785,9 @@ namespace PoSumo
 
             _onboardingCard.Add(Systems_UiKit.Caption("CONTROLS & SHORTCUTS", Systems_UiKit.FONT_TITLE, Systems_UiKit.Gold, true));
 
-            AddControlLine(_onboardingCard, "PLAYER 1 (1P / 2P)", "A / D Move · W Drive · S Brace · Space Shove · E Throw · Gamepad 1 · Touch Pad");
-            AddControlLine(_onboardingCard, "PLAYER 2 (2P VERSUS)", "Left / Right Move · Up Drive · Down Brace · Enter / RCtrl Shove · RShift Throw · Gamepad 2");
-            AddControlLine(_onboardingCard, "ARENA SHORTCUTS", "Esc / P Pause · Tab Diagnostics · F2 Camera · F3 Fighter Debug · F4 Biomech X-Ray · R Rematch");
+            AddControlLine(_onboardingCard, "PLAYER 1 (1P / 2P)", "A / D (or Left / Right in 1P) Gentle Move · W Drive · S Brace · Space Shove · E Throw");
+            AddControlLine(_onboardingCard, "PLAYER 2 (2P VERSUS)", "Left / Right Gentle Move · Up Drive · Down Brace · Enter / RCtrl Shove · RShift Throw");
+            AddControlLine(_onboardingCard, "ARENA SHORTCUTS", "Esc / P Pause · Tab Diagnostics · F2 Camera · R Rematch (Quick Match)");
             AddControlLine(_onboardingCard, "RULES", Systems_GameMatchManager.FormatRulesSummary(_tuning, _tuning != null ? _tuning.tournamentPointsToWin : 1));
 
             Button closeBtn = Systems_UiKit.PrimaryButton("GOT IT", () => ShowOnboarding(false));

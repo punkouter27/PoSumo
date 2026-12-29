@@ -78,6 +78,77 @@ namespace PoSumo
             joint.motor = m;
         }
 
+        /// Active 50 Hz PD balance controller for human-controlled fighters in 1P/2P mode.
+        /// Keeps the fighter calmly standing and balanced at match start, and adds a subtle
+        /// forward/back lean + gentle footwork stride when the player holds Left or Right.
+        public void DriveHumanBalancePose(float moveIntentX, bool brace, float stridePhase)
+        {
+            if (IsLimp || Joints == null || _maxSpeed == null || Torso == null || Chest == null) return;
+
+            // Facing-relative movement intent: +1 = forward toward opponent, -1 = backward.
+            // Authentic sumo suri-ashi footwork: low, smooth sliding steps rather than high knees.
+            float forwardIntent = Mathf.Clamp(moveIntentX, -1f, 1f) * facingSign;
+            float absMove = Mathf.Abs(forwardIntent);
+            float stride = absMove > 0.05f ? Mathf.Sin(stridePhase) * 9f * absMove : 0f;
+            float kneeLift = absMove > 0.05f ? Mathf.Cos(stridePhase) * 8f * absMove : 0f;
+
+            // Calm centered stance when idle (CoM directly over midfoot, zero forward drift).
+            float hipBase = brace ? -26f : -8f;
+            float kneeBase = brace ? 42f : 16f;
+            float ankleBase = -(hipBase + kneeBase); // keeps soles flat on the clay
+            float spineLean = brace ? 3f : 0f;
+
+            // Target facing-normalized joint angles (degrees) in JOINT_DEFS 0..12 order:
+            //   0..2 hip/knee/ankle near · 3..5 hip/knee/ankle far · 6..8 spine · 9..12 arms
+            DriveBalanceJoint(0, hipBase - stride, 7.5f);
+            DriveBalanceJoint(1, kneeBase + Mathf.Max(0f, kneeLift), 7.5f);
+            DriveBalanceJoint(2, ankleBase - Mathf.Max(0f, kneeLift) * 0.40f, 7.5f);
+            DriveBalanceJoint(3, hipBase + stride, 7.5f);
+            DriveBalanceJoint(4, kneeBase + Mathf.Max(0f, -kneeLift), 7.5f);
+            DriveBalanceJoint(5, ankleBase - Mathf.Max(0f, -kneeLift) * 0.40f, 7.5f);
+            DriveBalanceJoint(6, spineLean, 9.0f);
+            DriveBalanceJoint(7, spineLean, 9.0f);
+            DriveBalanceJoint(8, spineLean, 9.0f);
+            DriveBalanceJoint(9, -28f - forwardIntent * 8f, 5.0f);
+            DriveBalanceJoint(10, -48f, 5.0f);
+            DriveBalanceJoint(11, -22f - forwardIntent * 8f, 5.0f);
+            DriveBalanceJoint(12, -42f, 5.0f);
+
+            // Smooth upright-keeping balance reflex across Pelvis, UpperBack & Chest using rb.rotation
+            // directly (in Unity 2D, positive Z rotation is CCW = leaning left; right +X is negative Z).
+            float targetRotDeg = -Mathf.Clamp(moveIntentX, -1f, 1f) * 1.5f;
+            ApplyUprightBalanceTorque(Torso, targetRotDeg, 300f * massScale, 52f * massScale);
+            if (Parts != null && Parts.Length > 8 && Parts[8] != null)
+            {
+                ApplyUprightBalanceTorque(Parts[8], targetRotDeg, 120f * massScale, 24f * massScale);
+            }
+            ApplyUprightBalanceTorque(Chest, targetRotDeg, 260f * massScale, 44f * massScale);
+        }
+
+        private void DriveBalanceJoint(int jointIndex, float targetFacingDeg, float kp = 5.0f)
+        {
+            if (jointIndex < 0 || jointIndex >= Joints.Length) return;
+            HingeJoint2D joint = Joints[jointIndex];
+            if (joint == null || !joint.enabled) return;
+
+            float currentDeg = joint.jointAngle * facingSign;
+            float speedDeg = joint.jointSpeed * facingSign;
+            float error = targetFacingDeg - currentDeg;
+            float cmd = Mathf.Clamp((error * kp - speedDeg * 0.30f) / Mathf.Max(1f, _maxSpeed[jointIndex]), -1f, 1f);
+            ApplyMotor(jointIndex, cmd);
+        }
+
+        private static void ApplyUprightBalanceTorque(Rigidbody2D rb, float targetRotDeg, float gain, float damping)
+        {
+            if (rb == null || !rb.simulated) return;
+            float upright = rb.transform.up.y;
+            if (upright <= 0.20f) return;
+            float errRad = Mathf.DeltaAngle(targetRotDeg, rb.rotation) * Mathf.Deg2Rad;
+            float authority = Mathf.InverseLerp(0.20f, 0.90f, upright);
+            float torque = (-errRad * gain - rb.angularVelocity * Mathf.Deg2Rad * damping) * authority;
+            rb.AddTorque(torque);
+        }
+
         /// Remaining strength at one joint, 1 = fresh down to 1-FATIGUE_DEPTH spent.
         /// Null-guarded because RestoreMotors can be reached from a body that has
         /// been built but never stepped.

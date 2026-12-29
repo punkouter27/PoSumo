@@ -117,6 +117,17 @@ namespace PoSumo.Tests.EditMode
             Assert.IsFalse(tired.TriggeredShove);
             Assert.IsFalse(tired.TriggeredThrow);
 
+            // 1P accepts both A/D and Left/Right; 2P isolates A/D (P1) and Left/Right (P2).
+            Assert.AreEqual(1f, Systems_PlayerController.ResolveHorizontalKeys(0, Systems_MatchMode.PlayMode.OnePlayer, false, false, false, true), 1e-5f);
+            Assert.AreEqual(-1f, Systems_PlayerController.ResolveHorizontalKeys(0, Systems_MatchMode.PlayMode.OnePlayer, false, false, true, false), 1e-5f);
+            Assert.AreEqual(0f, Systems_PlayerController.ResolveHorizontalKeys(0, Systems_MatchMode.PlayMode.TwoPlayer, false, false, false, true), 1e-5f);
+            Assert.AreEqual(-1f, Systems_PlayerController.ResolveHorizontalKeys(1, Systems_MatchMode.PlayMode.TwoPlayer, false, false, true, false), 1e-5f);
+
+            // Soft speed taper prevents flinging when already moving at max gentle speed.
+            var gentle = new Systems_PlayerController.ControlInput { MoveX = 1f };
+            var atSpeed = Systems_PlayerController.ComputeControlForces(in gentle, 1, 1f, true, false, true, true, currentVelX: Systems_PlayerController.MAX_GENTLE_SPEED);
+            Assert.AreEqual(0f, atSpeed.TorsoForce.x, 1e-4f);
+
             Systems_MatchMode.ClearQuickMatch();
         }
 

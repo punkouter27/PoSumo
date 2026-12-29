@@ -6,17 +6,20 @@ using UnityEngine.InputSystem;
 
 namespace PoSumo
 {
-    /// RL-assisted human sumo technique controller for playable 1P & local 2P modes
-    /// (items #3, #16, #17). The fighter's trained ONNX brain keeps balance and footwork
-    /// while human input drives high-level sumo techniques:
-    ///   - P1 (team 0): A/D move & lean, W tachiai drive, S low brace, Space shove, E throw
-    ///   - P2 (team 1): Left/Right, Up drive, Down brace, Enter/RCtrl shove, RShift throw
+    /// Balance-first human sumo controller for playable 1P & local 2P modes.
+    /// At match start human-controlled fighters focus purely on standing balanced
+    /// via Agent_BipedBody.DriveHumanBalancePose; Left/Right keys gently glide the
+    /// fighter forward and back without tipping, while Drive/Brace/Shove/Throw
+    /// layer sumo techniques on top:
+    ///   - 1P (team 0): A/D or Left/Right move, W/Up drive, S/Down brace, Space shove, E throw
+    ///   - 2P P1 (team 0): A/D move, W drive, S brace, Space shove, E throw
+    ///   - 2P P2 (team 1): Left/Right move, Up drive, Down brace, Enter/RCtrl shove, RShift throw
     ///   - Gamepads 0/1 & mobile virtual touch pad feed the exact same pure force pipeline.
     public sealed class Systems_PlayerController : MonoBehaviour
     {
         public struct ControlInput
         {
-            public float MoveX;    // -1..+1 horizontal lean/push
+            public float MoveX;    // -1..+1 horizontal gentle move
             public bool Drive;     // forward surge
             public bool Brace;     // low centre-of-gravity brake
             public bool Shove;     // tsuppari impulse
@@ -33,10 +36,11 @@ namespace PoSumo
             public bool TriggeredThrow;
         }
 
+        public const float MOVE_FORCE = 430f;
+        public const float MAX_GENTLE_SPEED = 1.05f;
         public const float DRIVE_FORCE = 260f;
-        public const float MOVE_FORCE = 195f;
-        public const float SHOVE_IMPULSE = 38f;
-        public const float THROW_TORQUE = 42f;
+        public const float SHOVE_IMPULSE = 34f;
+        public const float THROW_TORQUE = 38f;
         public const float SHOVE_COOLDOWN = 0.55f;
         public const float THROW_COOLDOWN = 0.90f;
         public const float SHOVE_STAMINA = 0.08f;
@@ -48,6 +52,7 @@ namespace PoSumo
         private readonly ControlInput[] _virtualInput = new ControlInput[2];
         private readonly float[] _nextShoveAt = new float[2];
         private readonly float[] _nextThrowAt = new float[2];
+        private readonly float[] _stridePhase = new float[2];
 
         public int ShoveCountA { get; private set; }
         public int ShoveCountB { get; private set; }
@@ -66,6 +71,35 @@ namespace PoSumo
             };
         }
 
+        /// Pure directional input resolver: in 1P mode both A/D and Left/Right move P1;
+        /// in 2P mode A/D moves P1 and Left/Right moves P2.
+        public static float ResolveHorizontalKeys(
+            int teamId,
+            Systems_MatchMode.PlayMode mode,
+            bool aPressed,
+            bool dPressed,
+            bool leftPressed,
+            bool rightPressed)
+        {
+            float moveX = 0f;
+            if (teamId == 0)
+            {
+                if (aPressed) moveX -= 1f;
+                if (dPressed) moveX += 1f;
+                if (mode == Systems_MatchMode.PlayMode.OnePlayer)
+                {
+                    if (leftPressed) moveX -= 1f;
+                    if (rightPressed) moveX += 1f;
+                }
+            }
+            else if (teamId == 1)
+            {
+                if (leftPressed) moveX -= 1f;
+                if (rightPressed) moveX += 1f;
+            }
+            return Mathf.Clamp(moveX, -1f, 1f);
+        }
+
         /// Pure, deterministic force calculator shared by runtime & unit tests.
         public static ControlOutput ComputeControlForces(
             in ControlInput input,
@@ -74,25 +108,37 @@ namespace PoSumo
             bool roundLive,
             bool isLimp,
             bool canShove,
-            bool canThrow)
+            bool canThrow,
+            float currentVelX = 0f)
         {
             var output = new ControlOutput();
             if (!roundLive || isLimp) return output;
 
             float fSign = facingSign >= 0 ? 1f : -1f;
-            float staminaScale = Mathf.Lerp(0.45f, 1f, Mathf.Clamp01(stamina01));
-            float fx = Mathf.Clamp(input.MoveX, -1f, 1f) * MOVE_FORCE * staminaScale;
+            float staminaScale = Mathf.Lerp(0.55f, 1f, Mathf.Clamp01(stamina01));
+            float moveX = Mathf.Clamp(input.MoveX, -1f, 1f);
+
+            // Soft speed taper so holding Left/Right glides smoothly without flinging or tipping.
+            float speedFactor = 1f;
+            if (Mathf.Abs(moveX) > 0.01f && Mathf.Sign(moveX) == Mathf.Sign(currentVelX))
+            {
+                speedFactor = Mathf.Clamp01(1f - Mathf.Abs(currentVelX) / MAX_GENTLE_SPEED);
+            }
+            float fx = moveX * MOVE_FORCE * staminaScale * speedFactor;
 
             if (input.Drive)
             {
-                fx += fSign * DRIVE_FORCE * staminaScale;
+                float driveFactor = Mathf.Sign(fSign) == Mathf.Sign(currentVelX)
+                    ? Mathf.Clamp01(1f - Mathf.Abs(currentVelX) / (MAX_GENTLE_SPEED * 1.45f))
+                    : 1f;
+                fx += fSign * DRIVE_FORCE * staminaScale * driveFactor;
             }
-            float fy = input.Brace ? -140f : 0f;
+            float fy = input.Brace ? -110f : 0f;
             output.TorsoForce = new Vector2(fx, fy);
 
             if (input.Shove && canShove && stamina01 >= SHOVE_STAMINA)
             {
-                output.ShoveImpulse = new Vector2(fSign * SHOVE_IMPULSE * staminaScale, 6f);
+                output.ShoveImpulse = new Vector2(fSign * SHOVE_IMPULSE * staminaScale, 5f);
                 output.StaminaCost += SHOVE_STAMINA;
                 output.TriggeredShove = true;
             }
@@ -176,19 +222,25 @@ namespace PoSumo
             Keyboard kb = Keyboard.current;
             if (kb != null)
             {
+                Systems_MatchMode.PlayMode mode = Systems_MatchMode.ActiveMode;
+                input.MoveX = ResolveHorizontalKeys(
+                    teamId,
+                    mode,
+                    kb.aKey.isPressed,
+                    kb.dKey.isPressed,
+                    kb.leftArrowKey.isPressed,
+                    kb.rightArrowKey.isPressed);
+
                 if (teamId == 0)
                 {
-                    if (kb.aKey.isPressed) input.MoveX -= 1f;
-                    if (kb.dKey.isPressed) input.MoveX += 1f;
-                    input.Drive = kb.wKey.isPressed;
-                    input.Brace = kb.sKey.isPressed;
+                    bool onePlayer = mode == Systems_MatchMode.PlayMode.OnePlayer;
+                    input.Drive = kb.wKey.isPressed || (onePlayer && kb.upArrowKey.isPressed);
+                    input.Brace = kb.sKey.isPressed || (onePlayer && kb.downArrowKey.isPressed);
                     input.Shove = kb.spaceKey.isPressed;
                     input.Throw = kb.eKey.isPressed;
                 }
                 else
                 {
-                    if (kb.leftArrowKey.isPressed) input.MoveX -= 1f;
-                    if (kb.rightArrowKey.isPressed) input.MoveX += 1f;
                     input.Drive = kb.upArrowKey.isPressed;
                     input.Brace = kb.downArrowKey.isPressed;
                     input.Shove = kb.enterKey.isPressed || kb.rightCtrlKey.isPressed;
@@ -213,7 +265,18 @@ namespace PoSumo
         private void ApplyToBody(int teamId, Agent_BipedBody self, Agent_BipedBody opp, in ControlInput input)
         {
             if (self == null || self.Torso == null || self.Chest == null) return;
+
+            // Advance gentle footwork stride only while actively moving left/right.
+            if (Mathf.Abs(input.MoveX) > 0.05f || input.Drive)
+            {
+                _stridePhase[teamId] += Time.fixedDeltaTime * 7.5f;
+            }
+
+            // 1. Always focus on standing balanced (no auto-attack/auto-lunge).
+            self.DriveHumanBalancePose(input.MoveX, input.Brace, _stridePhase[teamId]);
+
             float now = Time.time;
+            float massFactor = Mathf.Clamp(self.massScale, 0.85f, 1.35f);
             ControlOutput outF = ComputeControlForces(
                 in input,
                 self.facingSign,
@@ -221,13 +284,35 @@ namespace PoSumo
                 roundLive: true,
                 isLimp: self.IsLimp,
                 canShove: now >= _nextShoveAt[teamId],
-                canThrow: now >= _nextThrowAt[teamId]);
+                canThrow: now >= _nextThrowAt[teamId],
+                currentVelX: self.Torso.linearVelocity.x);
 
-            self.Torso.AddForce(outF.TorsoForce);
-            if (input.Brace)
+            // 2. Apply gentle horizontal movement centered near/below CoM across Pelvis + Legs
+            //    + light Chest so the feet travel with the torso with zero tipping moment.
+            Vector2 scaledForce = outF.TorsoForce * massFactor;
+            bool movingHoriz = Mathf.Abs(input.MoveX) > 0.05f || input.Drive;
+            float strideUnweight = (movingHoriz && !input.Brace && (self.FootDownNear || self.FootDownFar))
+                ? 195f * massFactor
+                : 0f;
+            self.Torso.AddForce(new Vector2(scaledForce.x * 0.38f, scaledForce.y + strideUnweight * 0.55f));
+            self.Chest.AddForce(new Vector2(scaledForce.x * 0.14f, strideUnweight * 0.45f));
+            if (self.Parts != null && self.Parts.Length > 5)
             {
-                self.Torso.linearVelocity = new Vector2(self.Torso.linearVelocity.x * 0.90f, self.Torso.linearVelocity.y);
+                if (self.Parts[1] != null) self.Parts[1].AddForce(new Vector2(scaledForce.x * 0.14f, 0f));
+                if (self.Parts[4] != null) self.Parts[4].AddForce(new Vector2(scaledForce.x * 0.14f, 0f));
+                if (self.Parts[2] != null) self.Parts[2].AddForce(new Vector2(scaledForce.x * 0.10f, 0f));
+                if (self.Parts[5] != null) self.Parts[5].AddForce(new Vector2(scaledForce.x * 0.10f, 0f));
             }
+
+            // 3. Calm settling brake when no move key is held (or while bracing).
+            bool idle = !movingHoriz;
+            if (input.Brace || (idle && (self.FootDownNear || self.FootDownFar)))
+            {
+                float damp = input.Brace ? 0.86f : 0.90f;
+                self.Torso.linearVelocity = new Vector2(self.Torso.linearVelocity.x * damp, self.Torso.linearVelocity.y);
+                self.Chest.linearVelocity = new Vector2(self.Chest.linearVelocity.x * damp, self.Chest.linearVelocity.y);
+            }
+
             if (outF.TriggeredShove)
             {
                 _nextShoveAt[teamId] = now + SHOVE_COOLDOWN;

@@ -1113,6 +1113,15 @@ namespace PoSumo
                 _pendingImpact = 0f;
                 return;
             }
+            if (mode == Mode.Sumo && !suppressEpisodeControl && Systems_MatchMode.IsHumanControlled(teamId))
+            {
+                // Human-controlled fighter (1P P1 or 2P P1/P2): Systems_PlayerController drives
+                // the 50 Hz balance stance + gentle Left/Right movement instead of letting the
+                // fight ONNX auto-attack or auto-lunge against the player.
+                LastLungeIntent = 0f;
+                _pendingImpact = 0f;
+                return;
+            }
             var a = actions.ContinuousActions;
             bool applyGuard = EnableActionSlewGuard && !(Academy.IsInitialized && Academy.Instance.IsCommunicatorOn);
             for (int actionIndex = 0; actionIndex < MotorCount; actionIndex++)
