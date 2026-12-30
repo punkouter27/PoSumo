@@ -17,7 +17,32 @@ namespace PoSumo.Tests
         }
 
         [Test]
-        public void InferenceClockAveragesOnlyTheLastWindowOfSamples()
+        public void InferenceClockAndLog_Checks()
+        {
+            InferenceClockAveragesOnlyTheLastWindowOfSamples();
+            ResetClock();
+            InferenceClockIgnoresNonFiniteAndNegativeSamples();
+            InferenceLogPrintsOneLinePerBrain();
+        }
+
+        [Test]
+        public void DemoModeTimerAndSettings_Checks()
+        {
+            DemoModeSettingsAssetLoadsWithTheStandardThirtySecondThreshold();
+            DemoIdleTimerIgnoresLongFrames();
+            DemoIdleTimerNeverStartsTheDemoFromStallsAlone();
+            DemoCameraDwellSkipsALongFrame();
+            DemoModeSettingsCarryTheLongFrameCapAndBenchmarkTuning();
+        }
+
+        [Test]
+        public void RewardPenaltyLogging_Checks()
+        {
+            EachRewardPenaltyTermIsLoggedUnderItsOwnKey();
+            RewardContextCarriesTheJointAndActionRatePenaltyInputs();
+        }
+
+        private void InferenceClockAveragesOnlyTheLastWindowOfSamples()
         {
             Systems_InferenceClock.Window = 3;
             Systems_InferenceClock.ResetWindow();
@@ -31,8 +56,7 @@ namespace PoSumo.Tests
             Assert.AreEqual(4, Systems_InferenceClock.Samples);
         }
 
-        [Test]
-        public void InferenceClockIgnoresNonFiniteAndNegativeSamples()
+        private void InferenceClockIgnoresNonFiniteAndNegativeSamples()
         {
             Systems_InferenceClock.ResetWindow();
             Systems_InferenceClock.Add(float.NaN);
@@ -41,8 +65,7 @@ namespace PoSumo.Tests
             Assert.AreEqual(0f, Systems_InferenceClock.AverageMs);
         }
 
-        [Test]
-        public void DemoModeSettingsAssetLoadsWithTheStandardThirtySecondThreshold()
+        private void DemoModeSettingsAssetLoadsWithTheStandardThirtySecondThreshold()
         {
             var settings = Resources.Load<Systems_DemoModeSettings>(Systems_DemoModeSettings.RESOURCE_PATH);
             Assert.IsNotNull(settings, "Assets/_Project/Data/Resources/DemoModeSettings.asset is missing");
@@ -52,8 +75,7 @@ namespace PoSumo.Tests
             Assert.IsNotNull(settings.overlayPanelSettings, "the overlay needs the game's PanelSettings");
         }
 
-        [Test]
-        public void DemoIdleTimerIgnoresLongFrames()
+        private void DemoIdleTimerIgnoresLongFrames()
         {
             // Ordinary 60 fps frames count toward the 30 s idle threshold...
             float idle = 0f;
@@ -69,8 +91,7 @@ namespace PoSumo.Tests
             Assert.AreEqual(idle, Systems_DemoMode.AccumulateIdle(idle, -1f, 0.25f));
         }
 
-        [Test]
-        public void DemoIdleTimerNeverStartsTheDemoFromStallsAlone()
+        private void DemoIdleTimerNeverStartsTheDemoFromStallsAlone()
         {
             // 100 one-second stalls (a tab in the background) add up to nothing.
             float idle = 0f;
@@ -81,8 +102,7 @@ namespace PoSumo.Tests
             Assert.AreEqual(0f, idle);
         }
 
-        [Test]
-        public void DemoCameraDwellSkipsALongFrame()
+        private void DemoCameraDwellSkipsALongFrame()
         {
             float shot = 0f;
             // A 5 s hitch does not end a 7 s shot...
@@ -99,8 +119,7 @@ namespace PoSumo.Tests
             Assert.AreEqual(0f, shot);
         }
 
-        [Test]
-        public void InferenceLogPrintsOneLinePerBrain()
+        private void InferenceLogPrintsOneLinePerBrain()
         {
             Systems_InferenceLog.Clear();
             try
@@ -119,8 +138,7 @@ namespace PoSumo.Tests
             }
         }
 
-        [Test]
-        public void EachRewardPenaltyTermIsLoggedUnderItsOwnKey()
+        private void EachRewardPenaltyTermIsLoggedUnderItsOwnKey()
         {
             var start = new Reward_SumoObjective.PenaltyTotals { Effort = -1f, Steps = 10 };
             var end = new Reward_SumoObjective.PenaltyTotals
@@ -144,8 +162,7 @@ namespace PoSumo.Tests
             Assert.AreEqual(0, Reward_SumoObjective.PenaltyStats(end, end, (key, value) => Assert.Fail(key)));
         }
 
-        [Test]
-        public void DemoModeSettingsCarryTheLongFrameCapAndBenchmarkTuning()
+        private void DemoModeSettingsCarryTheLongFrameCapAndBenchmarkTuning()
         {
             var settings = Resources.Load<Systems_DemoModeSettings>(Systems_DemoModeSettings.RESOURCE_PATH);
             Assert.IsNotNull(settings);
@@ -154,8 +171,7 @@ namespace PoSumo.Tests
             Assert.That(settings.benchmarkTimeScale, Is.GreaterThan(1f));
         }
 
-        [Test]
-        public void RewardContextCarriesTheJointAndActionRatePenaltyInputs()
+        private void RewardContextCarriesTheJointAndActionRatePenaltyInputs()
         {
             var context = new Reward_Context(1f, 0f, Vector2.zero, Vector2.zero, 0f, 1f, 0f, 0f, 0f, 0f, 0f,
                                              false, false, 0f, jointTorque2: 0.25f, jointVelocity2: 0.5f,

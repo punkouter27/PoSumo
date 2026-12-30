@@ -9,7 +9,38 @@ namespace PoSumo.Tests.EditMode
     public sealed class FunctionalityVerificationTests
     {
         [Test]
-        public void SettingsSheet_RestoresDisplayAndGameplayHooks()
+        public void UiLayoutSettingsAndRules_Verification()
+        {
+            SettingsSheet_RestoresDisplayAndGameplayHooks();
+            ResponsiveBreakpoints_SwitchBetweenLandscapeAndPortrait();
+            SpacePauseGuard_DisablesSpacePauseWhenP1IsHumanControlled();
+            HudButtons_AreNotKeyboardFocusableSoGameplayKeysNeverPause();
+            FormatRulesSummary_MatchesLiveTuningAndGrammar();
+            DemoMode_HoldsOnChampionScreenBeforeRestartingTournament();
+        }
+
+        [Test]
+        public void SeedingInferenceAndAssetIntegrity_Verification()
+        {
+            MatchSeeding_ParsesUrlAndProducesDeterministicRoundSeeds();
+            ComputeBoutSeed_IsDeterministicAndDistinctPerBracketSlot();
+            InferenceBackend_LatencyPercentilesAndBudgetGuardWork();
+            InferenceClock_ForwardsSamplesToInferenceBackendPercentiles();
+            SweatDropletTexture_HasSoftTransparentCorners();
+            WebGlSpriteMaskModule_IsPreservedByManifestAndLinkXml();
+            SharedUnitQuadMesh_BuildsCleanFourVertexQuadWithoutPrimitiveCollider();
+        }
+
+        [Test]
+        public void GameplayControlsStallAndTouchDown_Verification()
+        {
+            StallWatchdog_EscalatesFatigueOnlyPastThreshold();
+            MatchModeAndPlayerController_RespectHumanFlagsStaminaAndLimp();
+            PlayerPilotObjective_RewardsCommandMatchingBalanceBraceAndShove();
+            TouchDownHold_IgnoresSingleFrameGrazeAndRequiresSustainedDown();
+        }
+
+        private void SettingsSheet_RestoresDisplayAndGameplayHooks()
         {
             var sheet = new Systems_SettingsSheet("SETTINGS", "Test rules");
             bool toggleState = false;
@@ -24,8 +55,7 @@ namespace PoSumo.Tests.EditMode
             Assert.GreaterOrEqual(buttonCount, 7, "Restored Settings hooks must actually populate controls.");
         }
 
-        [Test]
-        public void ResponsiveBreakpoints_SwitchBetweenLandscapeAndPortrait()
+        private void ResponsiveBreakpoints_SwitchBetweenLandscapeAndPortrait()
         {
             var land = Systems_ResponsiveHudPolish.ResolveBreakpoint(1440f, 900f);
             Assert.AreEqual(Systems_ResponsiveHudPolish.LayoutMode.Landscape, land.Mode);
@@ -38,8 +68,7 @@ namespace PoSumo.Tests.EditMode
             Assert.AreEqual(440f, port.MaxContentWidthPx);
         }
 
-        [Test]
-        public void MatchSeeding_ParsesUrlAndProducesDeterministicRoundSeeds()
+        private void MatchSeeding_ParsesUrlAndProducesDeterministicRoundSeeds()
         {
             Assert.IsTrue(Systems_GameMatchManager.ParseSeedFromUrl("https://example.com/?seed=1337", out int s1));
             Assert.AreEqual(1337, s1);
@@ -54,8 +83,7 @@ namespace PoSumo.Tests.EditMode
             Assert.AreNotEqual(r1a, r2, "Different rounds must derive distinct sub-seeds.");
         }
 
-        [Test]
-        public void InferenceBackend_LatencyPercentilesAndBudgetGuardWork()
+        private void InferenceBackend_LatencyPercentilesAndBudgetGuardWork()
         {
             for (int i = 1; i <= 20; i++)
             {
@@ -71,8 +99,7 @@ namespace PoSumo.Tests.EditMode
             Assert.IsFalse(degradedDesktop);
         }
 
-        [Test]
-        public void StallWatchdog_EscalatesFatigueOnlyPastThreshold()
+        private void StallWatchdog_EscalatesFatigueOnlyPastThreshold()
         {
             float normal = Systems_GameMatchManager.EvaluateStallFatigueMultiplier(3f, 0f, 0.35f);
             Assert.AreEqual(1f, normal, 1e-4f);
@@ -82,8 +109,7 @@ namespace PoSumo.Tests.EditMode
             Assert.LessOrEqual(stalled, 2.4f);
         }
 
-        [Test]
-        public void MatchModeAndPlayerController_RespectHumanFlagsStaminaAndLimp()
+        private void MatchModeAndPlayerController_RespectHumanFlagsStaminaAndLimp()
         {
             Systems_MatchMode.ClearQuickMatch();
             Assert.AreEqual(Systems_MatchMode.PlayMode.AiVsAi, Systems_MatchMode.ActiveMode);
@@ -131,8 +157,7 @@ namespace PoSumo.Tests.EditMode
             Systems_MatchMode.ClearQuickMatch();
         }
 
-        [Test]
-        public void PlayerPilotObjective_RewardsCommandMatchingBalanceBraceAndShove()
+        private void PlayerPilotObjective_RewardsCommandMatchingBalanceBraceAndShove()
         {
             var pilot = new Reward_PlayerPilot();
             var walkCmd = new Reward_PlayerPilot.PilotCommand { MoveX = 1f };
@@ -162,16 +187,14 @@ namespace PoSumo.Tests.EditMode
                 pilot.EvaluatePure(in shoveCmd, in standing, 0f, true, 0f, 0f, 0f));
         }
 
-        [Test]
-        public void SpacePauseGuard_DisablesSpacePauseWhenP1IsHumanControlled()
+        private void SpacePauseGuard_DisablesSpacePauseWhenP1IsHumanControlled()
         {
             Assert.IsTrue(Systems_GameMatchManager.ShouldSpaceTogglePause(isMatchOver: false, p1HumanControlled: false));
             Assert.IsFalse(Systems_GameMatchManager.ShouldSpaceTogglePause(isMatchOver: false, p1HumanControlled: true));
             Assert.IsFalse(Systems_GameMatchManager.ShouldSpaceTogglePause(isMatchOver: true, p1HumanControlled: false));
         }
 
-        [Test]
-        public void HudButtons_AreNotKeyboardFocusableSoGameplayKeysNeverPause()
+        private void HudButtons_AreNotKeyboardFocusableSoGameplayKeysNeverPause()
         {
             Assert.IsFalse(Systems_UiKit.MenuButton(() => { }).focusable);
             Assert.IsFalse(Systems_UiKit.PauseButton(() => { }).focusable);
@@ -179,8 +202,7 @@ namespace PoSumo.Tests.EditMode
             Assert.IsFalse(Systems_UiKit.ChipButton("2P", () => { }, 48).focusable);
         }
 
-        [Test]
-        public void FormatRulesSummary_MatchesLiveTuningAndGrammar()
+        private void FormatRulesSummary_MatchesLiveTuningAndGrammar()
         {
             var tuning = ScriptableObject.CreateInstance<Systems_GameTuning>();
             try
@@ -205,8 +227,7 @@ namespace PoSumo.Tests.EditMode
             }
         }
 
-        [Test]
-        public void ComputeBoutSeed_IsDeterministicAndDistinctPerBracketSlot()
+        private void ComputeBoutSeed_IsDeterministicAndDistinctPerBracketSlot()
         {
             int b0a = Systems_GameMatchManager.ComputeBoutSeed(42, 0);
             int b0b = Systems_GameMatchManager.ComputeBoutSeed(42, 0);
@@ -216,8 +237,7 @@ namespace PoSumo.Tests.EditMode
             Assert.Greater(b0a, 0);
         }
 
-        [Test]
-        public void InferenceClock_ForwardsSamplesToInferenceBackendPercentiles()
+        private void InferenceClock_ForwardsSamplesToInferenceBackendPercentiles()
         {
             Systems_InferenceClock.ResetWindow();
             Systems_InferenceClock.Add(1.25f);
@@ -228,8 +248,7 @@ namespace PoSumo.Tests.EditMode
             Systems_InferenceClock.ResetWindow();
         }
 
-        [Test]
-        public void SweatDropletTexture_HasSoftTransparentCorners()
+        private void SweatDropletTexture_HasSoftTransparentCorners()
         {
             Texture2D tex = Systems_BodySurface.SweatDropletTexture();
             Assert.IsNotNull(tex);
@@ -237,8 +256,7 @@ namespace PoSumo.Tests.EditMode
             Assert.Greater(tex.GetPixel(tex.width / 2, tex.height / 2).a, 0.8f);
         }
 
-        [Test]
-        public void WebGlSpriteMaskModule_IsPreservedByManifestAndLinkXml()
+        private void WebGlSpriteMaskModule_IsPreservedByManifestAndLinkXml()
         {
             string projectRoot = System.IO.Path.GetFullPath(System.IO.Path.Combine(Application.dataPath, ".."));
             string manifestPath = System.IO.Path.Combine(projectRoot, "Packages", "manifest.json");
@@ -256,8 +274,7 @@ namespace PoSumo.Tests.EditMode
                 "Assets/_Project/link.xml must preserve UnityEngine.SpriteMaskModule.");
         }
 
-        [Test]
-        public void TouchDownHold_IgnoresSingleFrameGrazeAndRequiresSustainedDown()
+        private void TouchDownHold_IgnoresSingleFrameGrazeAndRequiresSustainedDown()
         {
             float hold = 0f;
             Assert.IsFalse(Systems_GameMatchManager.AdvanceDownHold(true, false, 0.5f, ref hold));
@@ -279,8 +296,7 @@ namespace PoSumo.Tests.EditMode
             Assert.IsTrue(lost);
         }
 
-        [Test]
-        public void SharedUnitQuadMesh_BuildsCleanFourVertexQuadWithoutPrimitiveCollider()
+        private void SharedUnitQuadMesh_BuildsCleanFourVertexQuadWithoutPrimitiveCollider()
         {
             Mesh m = Systems_ProceduralVenue.SharedUnitQuadMesh();
             Assert.IsNotNull(m);
@@ -289,8 +305,7 @@ namespace PoSumo.Tests.EditMode
             Assert.AreEqual(4, m.uv.Length);
         }
 
-        [Test]
-        public void DemoMode_HoldsOnChampionScreenBeforeRestartingTournament()
+        private void DemoMode_HoldsOnChampionScreenBeforeRestartingTournament()
         {
             Assert.AreEqual(0f, Systems_DemoMode.InitialBracketHoldSeconds(false), 1e-5f);
             Assert.GreaterOrEqual(
